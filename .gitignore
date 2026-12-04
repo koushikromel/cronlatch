@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+*.log
+.DS_Store
+coverage/
+__pycache__/
+*.egg-info/
+.venv/
+clients/python/build/
+.cronlatch-deploy/

@@ -1,0 +1,26 @@
+{
+  "name": "cronlatch-monorepo",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/server",
+    "packages/ui",
+    "packages/selfhost",
+    "packages/cli"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "build": "npm run build -w @cronlatch/ui && npm run build -w @cronlatch/selfhost",
+    "purity": "node scripts/purity.mjs",
+    "check": "npm run purity && npm run typecheck && npm test"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261201.1": true
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "cronlatch-core-test",
+  "main": "worker.ts",
+  "compatibility_date": "2026-11-01",
+  "durable_objects": { "bindings": [{ "name": "TENANT", "class_name": "Tenant" }, { "name": "SCRATCH", "class_name": "Scratch" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Tenant", "Scratch"] }],
+  "vars": { "ENCRYPTION_KEY": "test-encryption-key-0123456789", "PUBLIC_URL": "https://cron.example.com" }
+}
