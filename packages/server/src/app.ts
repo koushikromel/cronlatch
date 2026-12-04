@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import {
-  ChannelCreateSchema, ChannelUpdateSchema, cronError, MaintenanceCreateSchema, MonitorCreateSchema, MonitorUpdateSchema,
+  ChannelCreateSchema, ChannelUpdateSchema, cronError, explainCron, MaintenanceCreateSchema, MonitorCreateSchema, MonitorUpdateSchema,
   nextRuns, SettingsUpdateSchema, SLUG_RE, timingSafeEqual, TokenCreateSchema, type EngineClient, type InvokeResult, type MonitorView, type Signal,
 } from "@cronlatch/core";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
@@ -22,6 +22,12 @@ export interface ServerOptions {
   sessionSecret?: string;
   /** Allow a host to add routes before the fallbacks. */
   extend?(app: Hono<AppEnv>): void;
+  /**
+   * Extra fields merged into GET /api/v1/meta, read by the dashboard. Recognised keys:
+   * `nav` ({label, href}[]) extra navigation links, `banner` ({text, href?, tone?}) a notice,
+   * `limitHelp` ({label, href}) shown next to limit errors, `loginUrl` where to send signed-out users.
+   */
+  meta?(c: Context, authenticated: boolean): Record<string, unknown> | Promise<Record<string, unknown>>;
 }
 
 export type AppEnv = { Variables: { engine: EngineClient; principal: Principal } };
@@ -146,13 +152,14 @@ export function createApp(opts: ServerOptions): Hono<AppEnv> {
   const api = new Hono<AppEnv>();
   api.use("*", async (c, next) => {
     c.header("cache-control", "no-store");
-    if (c.req.path.endsWith("/openapi.json") || (c.req.path.endsWith("/meta") && !c.req.header("authorization") && !getCookie(c, SESSION_COOKIE))) return next();
+    const isMeta = c.req.path.endsWith("/meta");
+    if (c.req.path.endsWith("/openapi.json") || (isMeta && !c.req.header("authorization") && !getCookie(c, SESSION_COOKIE))) return next();
     const engine = await opts.tenant(c);
-    if (!engine) return problem(c, "not_found", "not found");
+    if (!engine) return isMeta ? next() : problem(c, "not_found", "not found");
     const principal = opts.authenticate
       ? await opts.authenticate(c, engine)
       : await authenticateSelfHost(c.req.raw, getCookie(c, SESSION_COOKIE), engine, { adminToken: opts.adminToken ?? "", sessionSecret: opts.sessionSecret ?? "" });
-    if (!principal) return problem(c, "unauthorized", "missing or invalid credentials", {}, 401);
+    if (!principal) return isMeta ? next() : problem(c, "unauthorized", "missing or invalid credentials", {}, 401);
     if (principal.kind === "session" && c.req.method !== "GET" && c.req.method !== "HEAD" && !sameOrigin(c.req.raw))
       return problem(c, "forbidden", "cross-origin request rejected");
     c.set("engine", engine);
@@ -177,9 +184,10 @@ export function createApp(opts: ServerOptions): Hono<AppEnv> {
   api.get("/meta", async (c) => {
     const base = { name: "cronlatch", version: opts.version, mode: opts.mode };
     const engine = c.get("engine");
-    if (!engine) return c.json({ ...base, authenticated: false });
+    const extra = (await opts.meta?.(c, !!engine)) ?? {};
+    if (!engine) return c.json({ ...extra, ...base, authenticated: false, login: opts.adminToken ? "admin-token" : "external" });
     const [settings, usage] = await Promise.all([engine.getSettings(), engine.getUsage()]);
-    return c.json({ ...base, authenticated: true, scopes: c.get("principal").scopes, settings: settings.ok ? settings.data : null, usage: usage.ok ? usage.data : null });
+    return c.json({ ...extra, ...base, authenticated: true, scopes: c.get("principal").scopes, settings: settings.ok ? settings.data : null, usage: usage.ok ? usage.data : null });
   });
   docs.push({ method: "get", path: "/meta", summary: "Server version, mode, and (when authenticated) settings, usage and limits", tag: "meta", scope: "public" });
 
@@ -242,8 +250,8 @@ export function createApp(opts: ServerOptions): Hono<AppEnv> {
     const q = CronPreview.safeParse(c.req.query());
     if (!q.success) return problem(c, "invalid", q.error.issues.map((i) => i.message).join("; "));
     const err = cronError(q.data.cron, q.data.tz);
-    if (err) return c.json({ valid: false, error: err, runs: [] });
-    return c.json({ valid: true, error: null, runs: nextRuns({ kind: "cron", cron: q.data.cron, tz: q.data.tz }, Date.now(), q.data.n).map((t) => new Date(t).toISOString()) });
+    if (err) return c.json({ valid: false, error: err, description: null, runs: [] });
+    return c.json({ valid: true, error: null, description: explainCron(q.data.cron), runs: nextRuns({ kind: "cron", cron: q.data.cron, tz: q.data.tz }, Date.now(), q.data.n).map((t) => new Date(t).toISOString()) });
   });
 
   api.get("/openapi.json", (c) => c.json(buildOpenApi(docs, opts.version)));

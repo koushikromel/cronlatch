@@ -33,7 +33,12 @@ describe("basics", () => {
   });
   it("public meta works without auth and hides settings", async () => {
     const r = await api("/meta", { token: null });
-    expect(await r.json()).toEqual({ name: "cronlatch", version: "0.1.0", mode: "selfhost", authenticated: false });
+    expect(await r.json()).toEqual({ name: "cronlatch", version: "0.1.0", mode: "selfhost", authenticated: false, login: "admin-token" });
+    const stale = await api("/meta", { token: null, headers: { cookie: "cl_session=v1.1.forged" } });
+    expect(stale.status).toBe(200);
+    expect(await stale.json()).toMatchObject({ authenticated: false });
+    const wrong = await api("/meta", { token: "clt_wrongwrongwrongwrongwrongwrongwrongwrong" });
+    expect(((await wrong.json()) as { authenticated: boolean }).authenticated).toBe(false);
     const a = (await (await api("/meta")).json()) as { authenticated: boolean; usage: { limits: unknown } };
     expect(a.authenticated).toBe(true);
     expect(a.usage.limits).toBeTruthy();

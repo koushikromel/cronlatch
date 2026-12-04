@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluate, jsonPath } from "../src/assertions";
 import { checkUrl } from "../src/guard";
 import { randomString, sha256Hex, timingSafeEqual } from "../src/ids";
-import { cronError, describeSchedule, minIntervalSec, nextAfter, nextRuns } from "../src/schedule";
+import { cronError, describeSchedule, explainCron, minIntervalSec, nextAfter, nextRuns } from "../src/schedule";
 import { SecretBox } from "../src/secretbox";
 import { generateSigningSecret, signedHeaders, signPayload, verifySignature } from "../src/signing";
 import type { OutboundResult } from "../src/fetcher";
@@ -46,7 +46,29 @@ describe("schedule", () => {
   it("describes schedules", () => {
     expect(describeSchedule({ kind: "period", periodSec: 3600 })).toBe("every 1 hour");
     expect(describeSchedule({ kind: "period", periodSec: 600 })).toBe("every 10 minutes");
-    expect(describeSchedule({ kind: "cron", cron: "0 3 * * *", tz: "UTC" })).toBe("0 3 * * * (UTC)");
+    expect(describeSchedule({ kind: "cron", cron: "0 3 * * *", tz: "UTC" })).toBe("every day at 03:00 (UTC)");
+    expect(describeSchedule({ kind: "cron", cron: "5 4 L * *", tz: "UTC" })).toBe("5 4 L * * (UTC)");
+  });
+  it("explains common cron shapes in plain English", () => {
+    const cases: [string, string | null][] = [
+      ["* * * * *", "every minute"],
+      ["*/15 * * * *", "every 15 minutes"],
+      ["7 * * * *", "every hour at :07"],
+      ["30 2 * * *", "every day at 02:30"],
+      ["0 9 * * 1-5", "on weekdays at 09:00"],
+      ["0 9,17 * * *", "every day at 09:00, 17:00"],
+      ["0 */6 * * *", "every 6 hours at :00, every day"],
+      ["0 0 1 * *", "on the 1st of the month at 00:00"],
+      ["0 8 * * 0", "on Sunday at 08:00"],
+      ["0 8 * * 7", "on Sunday at 08:00"],
+      ["15 10 * * 1,3", "on Monday, Wednesday at 10:15"],
+      ["0 0 1 1 *", "on the 1st of the month in January at 00:00"],
+      ["@daily", "every day at 00:00"],
+      ["0 9-17 * * 1-5", "every hour from 09:00 to 17:00, on weekdays"],
+      ["5 4 L * *", null],
+      ["0 0 * * MON", null],
+    ];
+    for (const [c, want] of cases) expect(explainCron(c), c).toBe(want);
   });
 });
 

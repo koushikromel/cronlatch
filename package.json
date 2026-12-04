@@ -12,10 +12,11 @@
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "build": "npm run build -w @cronlatch/ui && npm run build -w @cronlatch/selfhost",
+    "build": "npm run build -w @cronlatch/ui",
     "purity": "node scripts/purity.mjs",
     "check": "npm run purity && npm run typecheck && npm test",
-    "smoke": "node scripts/smoke-selfhost.mjs"
+    "smoke": "node scripts/smoke-selfhost.mjs",
+    "e2e": "npm run build && node scripts/e2e-ui.mjs"
   },
   "engines": {
     "node": ">=18"
@@ -23,5 +24,8 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "workerd@1.20261201.1": true
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
   }
 }

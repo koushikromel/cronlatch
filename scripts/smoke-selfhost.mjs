@@ -1,18 +1,13 @@
 #!/usr/bin/env node
 // End-to-end smoke test against a real `wrangler dev` (workerd + Durable Object + alarms).
 // Starts a local mock target, deploys nothing. Usage: node scripts/smoke-selfhost.mjs [--with-ui]
-import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import { createHmac } from "node:crypto";
+import { ADMIN_TOKEN as ADMIN, startInstance } from "./lib/dev-instance.mjs";
 
-const root = resolve(import.meta.dirname, "..");
 const withUi = process.argv.includes("--with-ui");
 const PORT = 8790 + Math.floor(Math.random() * 100);
 const MOCK = PORT + 200;
-const ADMIN = "smoke-admin-token-0123456789abcdef";
 const BASE = `http://127.0.0.1:${PORT}`;
 const results = [];
 const check = (name, ok, extra = "") => { results.push({ name, ok }); console.log(`${ok ? "PASS" : "FAIL"} ${name}${extra ? ` — ${extra}` : ""}`); };
@@ -30,30 +25,8 @@ const mock = createServer((req, res) => {
   });
 }).listen(MOCK, "127.0.0.1");
 
-const dir = mkdtempSync(join(tmpdir(), "cronlatch-smoke-"));
-const config = {
-  name: "cronlatch-smoke",
-  main: join(root, "packages/selfhost/src/index.ts"),
-  compatibility_date: "2026-11-01",
-  durable_objects: { bindings: [{ name: "CRONLATCH", class_name: "CronlatchDO" }] },
-  migrations: [{ tag: "v1", new_sqlite_classes: ["CronlatchDO"] }],
-  vars: { ALLOW_PRIVATE_TARGETS: "true", PUBLIC_URL: `http://localhost:${PORT}` },
-};
-if (withUi) {
-  const ui = join(root, "packages/ui/dist");
-  if (!existsSync(join(ui, "index.html"))) { console.error("build the UI first: npm run build -w @cronlatch/ui"); process.exit(2); }
-  config.assets = { directory: ui, binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: ["/api/*", "/ping/*", "/badge/*", "/auth/*", "/healthz"] };
-}
-writeFileSync(join(dir, "wrangler.json"), JSON.stringify(config, null, 2));
-writeFileSync(join(dir, ".dev.vars"), `ADMIN_TOKEN=${ADMIN}\nENCRYPTION_KEY=smoke-encryption-key-0123456789\n`);
-
-const wrangler = spawn(join(root, "node_modules/.bin/wrangler"), ["dev", "--config", join(dir, "wrangler.json"), "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", join(dir, "state")], {
-  cwd: dir, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" },
-});
-let log = "";
-wrangler.stdout.on("data", (d) => (log += d));
-wrangler.stderr.on("data", (d) => (log += d));
-const stop = () => { try { process.kill(-wrangler.pid, "SIGTERM"); } catch {} mock.close(); };
+const instance = await startInstance({ withUi, port: PORT }).catch((e) => { console.error(String(e)); process.exit(1); });
+const stop = () => { instance.stop(); mock.close(); };
 process.on("exit", stop);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -66,9 +39,7 @@ const api = async (path, init = {}) => {
 const waitFor = async (fn, ms, step = 500) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(step); } return false; };
 
 try {
-  const up = await waitFor(async () => { try { return (await fetch(`${BASE}/healthz`)).ok; } catch { return false; } }, 60_000);
-  check("wrangler dev starts and /healthz answers", up);
-  if (!up) throw new Error(`wrangler did not start:\n${log.slice(-3000)}`);
+  check("wrangler dev starts and /healthz answers", (await fetch(`${BASE}/healthz`)).ok);
 
   const ch = await api("/channels", { method: "POST", json: { kind: "webhook", name: "mock", config: { url: `http://127.0.0.1:${MOCK}/hook`, secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" } } });
   check("create webhook channel", ch.status === 201, ch.text.slice(0, 200));

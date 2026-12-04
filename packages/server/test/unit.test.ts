@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSession, deriveSessionSecret, sameOrigin, verifySession } from "../src/auth";
 import { badgeJson, badgeSvg } from "../src/badge";
+import { createApp } from "../src/app";
 
 describe("sessions", () => {
   it("round-trip, expiry and tampering", async () => {
@@ -31,5 +32,20 @@ describe("badges", () => {
     expect(svg).toContain("&lt;script&gt;");
     expect(svg).toContain("#16a34a");
     expect(badgeJson("db", "down")).toEqual({ schemaVersion: 1, label: "db", message: "down", color: "critical" });
+  });
+});
+
+describe("host extension points", () => {
+  it("merges host-provided meta fields without letting them override core fields", async () => {
+    const app = createApp({
+      version: "9.9.9", mode: "custom", tenant: () => null,
+      meta: (_c, authed) => ({ nav: [{ label: "Account", href: "/account" }], banner: { text: `authed=${authed}` }, version: "spoofed", loginUrl: "/signin" }),
+    });
+    const r = await app.request("https://h.example/api/v1/meta");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({
+      nav: [{ label: "Account", href: "/account" }], banner: { text: "authed=false" }, loginUrl: "/signin",
+      name: "cronlatch", version: "9.9.9", mode: "custom", authenticated: false, login: "external",
+    });
   });
 });
