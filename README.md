@@ -8,7 +8,7 @@ cronlatch does two jobs with one monitor model, one alerting engine and one dash
 - **Scheduled jobs (we call you).** cronlatch sends an HTTP request on a cron schedule, in your time zone, with retries, signed requests and response checks. A job that fails or returns the wrong thing alerts you.
 - **Heartbeats (you call us).** Your cron job, backup script, worker or CI pipeline pings a URL when it runs. If the ping is late, reports a failure, or a run hangs, you get alerted.
 
-> **Status: v0.1.0 release candidate.** Everything below is implemented and tested locally against the real Workers runtime (workerd). It has **not yet been deployed to a real Cloudflare account**. See [What's verified](#whats-verified).
+> **Status: v0.1.0 release candidate (rc2).** Everything below is implemented and tested locally against the real Workers runtime (workerd). It has **not yet been deployed to a real Cloudflare account**. See [What's verified](#whats-verified).
 
 ## Contents
 
@@ -167,7 +167,7 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 
 | Area | How |
 |---|---|
-| Engine, storage costs, alarms, retries, alerts | 112 unit and integration tests in workerd (`@cloudflare/vitest-plugin`) |
+| Engine, storage costs, alarms, retries, alerts | 119 unit and integration tests (including the host conformance kit) in workerd (`@cloudflare/vitest-plugin`) |
 | HTTP API, auth, CSRF, limits | 21 tests against the real Worker |
 | Dashboard | 16 unit and component tests, and a 16-step browser test in Chrome against `wrangler dev` |
 | End to end | an 18-check smoke test against `wrangler dev`: real alarms fire jobs and alerts, signed webhooks verify, and the CLI and Python client report runs |

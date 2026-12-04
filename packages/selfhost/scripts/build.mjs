@@ -13,7 +13,23 @@ if (!existsSync(join(uiDist, "index.html"))) throw new Error("UI is not built: r
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
+/**
+ * zod re-exports every message locale as `z.locales`, which esbuild can't drop (about 440 KB).
+ * cronlatch only uses the default English messages, which zod loads directly from locales/en.js,
+ * so the namespace is replaced by one that only contains English.
+ */
+const onlyEnglishZodLocales = {
+  name: "zod-english-only",
+  setup(b) {
+    b.onResolve({ filter: /^\.\.\/locales\/index\.js$/ }, (args) =>
+      /[\\/]zod[\\/]/.test(args.importer) ? { path: join(dirname(args.importer), "../locales/en.js"), namespace: "zod-locales" } : undefined);
+    b.onLoad({ filter: /.*/, namespace: "zod-locales" }, (args) =>
+      ({ contents: `export { default as en } from ${JSON.stringify(args.path)};`, resolveDir: dirname(args.path) }));
+  },
+};
+
 const result = await build({
+  plugins: [onlyEnglishZodLocales],
   entryPoints: [join(here, "src/index.ts")],
   outfile: join(out, "worker.js"),
   bundle: true,

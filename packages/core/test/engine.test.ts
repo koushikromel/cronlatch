@@ -283,6 +283,21 @@ describe("limits", () => {
     await expectError(engine.createMonitor(heartbeat()), "limit");
     await expectError(engine.createChannel({ kind: "email", name: "e", config: { to: ["a@b.co"] } }), "limit");
   }));
+  it("channels of a kind the limits no longer allow are kept but not delivered to", () => withEngine(async ({ engine, fetch }) => {
+    const ch = await engine.createChannel({ kind: "webhook", name: "hook", config: { url: "https://hooks.example.com/x" } });
+    const h = await engine.createMonitor(heartbeat());
+    await engine.setLimits({ channelKinds: ["slack"] });
+    expect(await engine.testChannel(ch.id)).toEqual({ ok: false, error: "webhook alerts are not available on this account" });
+    await engine.ping(h.slug, { type: "fail" });
+    await engine.tick();
+    expect(fetch.calls).toHaveLength(0);
+    expect(engine.listAlerts()[0]).toMatchObject({ state: "failed", lastError: "webhook alerts are not available on this account" });
+    expect((await engine.listChannels()).map((c) => c.id)).toEqual([ch.id]);
+    await engine.setLimits({});
+    await engine.ping(h.slug, { type: "success" });
+    await engine.tick();
+    expect(fetch.calls).toHaveLength(1);
+  }));
   it("lowering limits suspends the newest monitors; raising them resumes", () => withEngine(async ({ engine }) => {
     const a = await engine.createMonitor(heartbeat({ name: "a" }));
     const b = await engine.createMonitor(job({ name: "b" }));

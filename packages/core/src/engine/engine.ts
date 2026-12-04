@@ -537,6 +537,12 @@ export class Engine {
       this.sql.exec(`UPDATE outbox SET state='failed', last_error=?, updated_at=? WHERE id=?`, "channel deleted or disabled", now, o.id);
       return { ok: false, error: "channel deleted or disabled", subrequests: 0 };
     }
+    if (!this.getLimits().channelKinds.includes(ch.kind)) {
+      // A host lowered this tenant's limits: keep the channel, but don't deliver through it.
+      const error = `${ch.kind} alerts are not available on this account`;
+      this.sql.exec(`UPDATE outbox SET state='failed', attempts=attempts+1, next_at=NULL, last_error=?, updated_at=? WHERE id=?`, error, now, o.id);
+      return { ok: false, error, subrequests: 0 };
+    }
     let res: { ok: boolean; error: string | null; subrequests: number };
     try {
       const config = await this.#deps.secretBox.openJson<Record<string, unknown>>(ch.config, `channel:${ch.id}`);
@@ -808,6 +814,7 @@ export class Engine {
   async testChannel(id: string): Promise<{ ok: boolean; error: string | null }> {
     const r = this.#one<{ id: string; kind: ChannelKind; config: string }>(`SELECT * FROM channels WHERE id=?`, id);
     if (!r) throw new EngineError("not_found", "channel not found");
+    if (!this.getLimits().channelKinds.includes(r.kind)) return { ok: false, error: `${r.kind} alerts are not available on this account` };
     const config = await this.#deps.secretBox.openJson<Record<string, unknown>>(r.config, `channel:${r.id}`);
     const res = await deliver(r.kind, config, { kind: "test", monitor: { id: "test", name: "Test", kind: "heartbeat" }, reason: "test", at: this.clock() },
       { fetch: this.fetchFn, guard: this.#deps.guard, email: this.email, now: this.clock });

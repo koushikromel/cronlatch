@@ -94,3 +94,4 @@ export function createTestEngine(sql: SqlStorage, opts: { handler?: FakeHandler;
   });
   return { engine, fetch: f, alarms, sql: counting, email, clock };
 }
+export { conformanceCases, type ConformanceCase } from "./conformance";

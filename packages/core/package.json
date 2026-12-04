@@ -1,6 +1,6 @@
 {
   "name": "@cronlatch/core",
-  "version": "0.1.0",
+  "version": "0.1.0-rc2",
   "description": "cronlatch engine: schedules, heartbeats, HTTP jobs and alerts on Cloudflare Durable Objects",
   "license": "AGPL-3.0-or-later",
   "type": "module",

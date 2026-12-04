@@ -175,7 +175,7 @@ class TestClient(Base):
         self.assertEqual(e2.exception.code, "limit_exceeded")
 
     def test_version(self):
-        self.assertEqual(cronlatch.__version__, "0.1.0")
+        self.assertEqual(cronlatch.__version__, "0.1.0rc2")
 
 
 if __name__ == "__main__":

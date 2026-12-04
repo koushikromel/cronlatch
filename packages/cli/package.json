@@ -1,6 +1,6 @@
 {
   "name": "cronlatch",
-  "version": "0.1.0",
+  "version": "0.1.0-rc2",
   "description": "CLI and SDK for cronlatch: open-source cron jobs and heartbeat monitoring on Cloudflare",
   "license": "MIT",
   "type": "module",

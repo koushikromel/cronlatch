@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, List, Mapping, Optional, TypeVar, Union
 
-__version__ = "0.1.0"
+__version__ = "0.1.0rc2"
 __all__ = ["ping", "monitor", "signal_url", "Client", "CronlatchError", "verify_signature", "sign", "__version__"]
 
 USER_AGENT = f"cronlatch-python/{__version__}"

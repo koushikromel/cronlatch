@@ -1,10 +1,10 @@
 {
   "name": "@cronlatch/server",
-  "version": "0.1.0",
+  "version": "0.1.0-rc2",
   "description": "cronlatch HTTP server: REST API, pings, badges and auth for Cloudflare Workers",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "exports": { ".": "./src/index.ts" },
   "scripts": { "test": "vitest run", "typecheck": "tsc -p tsconfig.json" },
-  "dependencies": { "@cronlatch/core": "0.1.0", "hono": "4.13.23", "zod": "4.6.7" }
+  "dependencies": { "@cronlatch/core": "0.1.0-rc2", "hono": "4.13.23", "zod": "4.6.7" }
 }

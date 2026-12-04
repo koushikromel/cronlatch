@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { createExecutionContext } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import worker from "../src/index";
+import { VERSION } from "@cronlatch/core";
 
 const BASE = "https://cron.example.com";
 const ADMIN = "test-admin-token-0123456789abcdef";
@@ -17,7 +18,7 @@ const hb = { kind: "heartbeat", name: "nightly-backup", schedule: { kind: "perio
 describe("basics", () => {
   it("healthz and security headers", async () => {
     const r = await fetchApp("/healthz");
-    expect(await r.json()).toEqual({ ok: true, version: "0.1.0" });
+    expect(await r.json()).toEqual({ ok: true, version: VERSION });
     expect(r.headers.get("x-content-type-options")).toBe("nosniff");
     expect(r.headers.get("x-frame-options")).toBe("DENY");
   });
@@ -33,7 +34,7 @@ describe("basics", () => {
   });
   it("public meta works without auth and hides settings", async () => {
     const r = await api("/meta", { token: null });
-    expect(await r.json()).toEqual({ name: "cronlatch", version: "0.1.0", mode: "selfhost", authenticated: false, login: "admin-token" });
+    expect(await r.json()).toEqual({ name: "cronlatch", version: VERSION, mode: "selfhost", authenticated: false, login: "admin-token" });
     const stale = await api("/meta", { token: null, headers: { cookie: "cl_session=v1.1.forged" } });
     expect(stale.status).toBe(200);
     expect(await stale.json()).toMatchObject({ authenticated: false });

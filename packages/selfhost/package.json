@@ -1,6 +1,6 @@
 {
   "name": "@cronlatch/selfhost",
-  "version": "0.1.0",
+  "version": "0.1.0-rc2",
   "description": "Self-hosted cronlatch: one Worker + one Durable Object on your own Cloudflare account",
   "license": "AGPL-3.0-or-later",
   "type": "module",
@@ -12,5 +12,5 @@
     "dev": "wrangler dev",
     "build": "node scripts/build.mjs"
   },
-  "dependencies": { "@cronlatch/core": "0.1.0", "@cronlatch/server": "0.1.0" }
+  "dependencies": { "@cronlatch/core": "0.1.0-rc2", "@cronlatch/server": "0.1.0-rc2" }
 }
