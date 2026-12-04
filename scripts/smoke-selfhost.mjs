@@ -60,6 +60,22 @@ try {
     check("webhook signature verifies (Standard Webhooks)", hook.headers["webhook-signature"] === expected);
   }
 
+  // Clients against the real instance: the built CLI (`cronlatch run`) and the Python module.
+  const { spawnSync } = await import("node:child_process");
+  const { join } = await import("node:path");
+  const root = join(import.meta.dirname, "..");
+  const cliBin = join(root, "packages/cli/dist/bin.js");
+  const cliHb = await api("/monitors", { method: "POST", json: { kind: "heartbeat", name: "smoke-cli", schedule: { kind: "period", periodSec: 3600 } } });
+  const cliPing = cliHb.json.pingUrl.replace("localhost", "127.0.0.1");
+  const cliRun = spawnSync(process.execPath, [cliBin, "run", "--url", cliPing, "--", "sh", "-c", "echo from-cli; exit 0"], { encoding: "utf8" });
+  const cliEvents = await api(`/monitors/${cliHb.json.id}/events`);
+  check("cronlatch run (CLI) reports start + success with output", cliRun.status === 0 && cliEvents.json.events.map((e) => e.type).join(",") === "ping,start" && (cliEvents.json.events[0].detail ?? "").includes("from-cli"), cliEvents.json.events.map((e) => e.type).join(","));
+  const pyRun = spawnSync("python3", ["-m", "cronlatch", "run", "--url", cliPing, "--", "sh", "-c", "echo from-python; exit 5"], { encoding: "utf8", cwd: join(root, "clients/python") });
+  const afterPy = await api(`/monitors/${cliHb.json.id}`);
+  check("python -m cronlatch run reports a failing exit code", pyRun.status === 5 && afterPy.json.status === "down", `exit ${pyRun.status}, status ${afterPy.json.status}`);
+  const ls = spawnSync(process.execPath, [cliBin, "monitors", "--json"], { encoding: "utf8", env: { ...process.env, CRONLATCH_URL: BASE, CRONLATCH_TOKEN: ADMIN } });
+  check("cronlatch monitors (CLI) lists via the API", JSON.parse(ls.stdout || "[]").some((m) => m.name === "smoke-cli"));
+
   const job = await api("/monitors", { method: "POST", json: { kind: "job", name: "smoke-job", schedule: { kind: "cron", cron: "* * * * *", tz: "UTC" }, job: { url: `http://127.0.0.1:${MOCK}/job`, method: "POST", body: '{"x":1}', retries: 0, assertions: [{ type: "json_path", path: "ok", equals: true }] } } });
   check("create job (every minute)", job.status === 201, job.text.slice(0, 200));
   const run = await api(`/monitors/${job.json.id}/run`, { method: "POST" });
@@ -68,6 +84,11 @@ try {
   check("scheduled run fires from the Durable Object alarm", sched);
   const jr = received.filter((r) => r.url === "/job").at(-1);
   check("job request is signed and carries the run id", !!jr?.headers["webhook-signature"] && jr.headers["x-cronlatch-run-id"]?.startsWith(job.json.id));
+
+  const { verifySignature } = await import("../packages/cli/dist/index.js");
+  const secret = (await api("/settings/signing-secret/reveal", { method: "POST" })).json.secret;
+  check("SDK verifySignature accepts the server-signed job request", await verifySignature({ secret, id: jr?.headers["webhook-id"], timestamp: jr?.headers["webhook-timestamp"], signature: jr?.headers["webhook-signature"], body: jr?.body ?? "" }));
+  check("SDK verifySignature rejects a modified body", !(await verifySignature({ secret, id: jr?.headers["webhook-id"], timestamp: jr?.headers["webhook-timestamp"], signature: jr?.headers["webhook-signature"], body: (jr?.body ?? "") + " " })));
 
   const failing = await api("/monitors", { method: "POST", json: { kind: "job", name: "smoke-failing", schedule: { kind: "period", periodSec: 3600 }, job: { url: `http://127.0.0.1:${MOCK}/fail`, retries: 0 } } });
   const fr = await api(`/monitors/${failing.json.id}/run`, { method: "POST" });

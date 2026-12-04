@@ -1,0 +1,22 @@
+{
+  "name": "cronlatch",
+  "version": "0.1.0",
+  "description": "CLI and SDK for cronlatch: open-source cron jobs and heartbeat monitoring on Cloudflare",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "cronlatch": "./dist/bin.js" },
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=18.18" },
+  "keywords": ["cron", "heartbeat", "monitoring", "scheduler", "cloudflare-workers", "durable-objects", "webhooks", "standard-webhooks"],
+  "repository": { "type": "git", "url": "https://github.com/koushikromel/cronlatch.git", "directory": "packages/cli" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "devDependencies": { "@types/node": "^24.0.0" }
+}
