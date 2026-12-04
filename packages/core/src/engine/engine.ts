@@ -447,6 +447,14 @@ export class Engine {
   }
 
   // ───────────────────────────── alarm tick ─────────────────────────────
+  /**
+   * When the engine next needs to run (null = nothing scheduled). Hosts can compare it with the
+   * armed alarm to detect a lost or stuck alarm and call tick() to recover.
+   */
+  nextWakeAt(): number | null {
+    return this.#nextWake();
+  }
+
   #nextWake(): number | null {
     let next: number | null = null;
     const take = (t: number | null | undefined) => { if (t !== null && t !== undefined && (next === null || t < next)) next = t; };

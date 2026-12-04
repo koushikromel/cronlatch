@@ -14,7 +14,7 @@ export const ENGINE_METHODS = [
   "createMaintenance", "listMaintenance", "deleteMaintenance",
   "createToken", "listTokens", "deleteToken", "verifyToken",
   "getSettings", "updateSettings", "revealSigningSecret", "rotateSigningSecret",
-  "getUsage", "getLimits", "setLimits", "reconcileLimits", "exportData", "importData",
+  "getUsage", "getLimits", "setLimits", "reconcileLimits", "exportData", "importData", "nextWakeAt",
 ] as const;
 export type EngineMethod = (typeof ENGINE_METHODS)[number];
 export type InvokeResult<T> = { ok: true; data: T } | { ok: false; error: { code: string; message: string; details?: unknown } };

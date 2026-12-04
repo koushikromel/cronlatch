@@ -8,7 +8,7 @@ cronlatch does two jobs with one monitor model, one alerting engine and one dash
 - **Scheduled jobs (we call you).** cronlatch sends an HTTP request on a cron schedule, in your time zone, with retries, signed requests and response checks. A job that fails or returns the wrong thing alerts you.
 - **Heartbeats (you call us).** Your cron job, backup script, worker or CI pipeline pings a URL when it runs. If the ping is late, reports a failure, or a run hangs, you get alerted.
 
-> **Status: v0.1.0 release candidate (rc3).** Everything below is implemented and tested locally against the real Workers runtime (workerd). It has **not yet been deployed to a real Cloudflare account**. See [What's verified](#whats-verified).
+> **Status: v0.1.0 release candidate (rc4).** Everything below is implemented and tested locally against the real Workers runtime (workerd). It has **not yet been deployed to a real Cloudflare account**. See [What's verified](#whats-verified).
 
 ## Contents
 

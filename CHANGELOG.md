@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.0-rc4 (unreleased)
+
+- Hosts: `Engine.nextWakeAt()` (also over RPC) reports when the engine next needs to run, so a host can spot a lost or stuck alarm and recover with `tick()`.
+
 ## 0.1.0-rc3 (unreleased)
 
 - Hosts: `createApp({ publicUrls })` chooses the ping and badge URLs shown for each monitor.

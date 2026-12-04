@@ -56,6 +56,21 @@ describe("monitors CRUD", () => {
   }));
 });
 
+describe("nextWakeAt", () => {
+  it("reports when the engine next needs to run, matching the armed alarm", () => withEngine(async ({ engine, alarms, clock }) => {
+    const h = await engine.createMonitor(heartbeat());
+    expect(engine.nextWakeAt()).toBeNull(); // a new heartbeat has no deadline until its first ping
+    await engine.ping(h.slug, { type: "success" });
+    expect(engine.nextWakeAt()).toBe(clock.now + 10 * MIN + 60_000);
+    expect(alarms.value).toBe(engine.nextWakeAt());
+    const j = await engine.createMonitor(job());
+    expect(engine.nextWakeAt()).toBe(j.nextDueAt);
+    engine.pauseMonitor(j.id);
+    engine.pauseMonitor(h.id);
+    expect(engine.nextWakeAt()).toBeNull();
+  }));
+});
+
 describe("heartbeats end to end", () => {
   it("ping → late → down alert → recovery alert", () => withEngine(async ({ engine, clock, fetch }) => {
     const ch = await engine.createChannel({ kind: "slack", name: "ops", config: { webhookUrl: "https://hooks.slack.com/services/T/B/X" } });
