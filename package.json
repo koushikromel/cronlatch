@@ -14,7 +14,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @cronlatch/ui && npm run build -w @cronlatch/selfhost",
     "purity": "node scripts/purity.mjs",
-    "check": "npm run purity && npm run typecheck && npm test"
+    "check": "npm run purity && npm run typecheck && npm test",
+    "smoke": "node scripts/smoke-selfhost.mjs"
   },
   "engines": {
     "node": ">=18"
