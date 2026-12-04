@@ -28,6 +28,11 @@ export interface ServerOptions {
    * `limitHelp` ({label, href}) shown next to limit errors, `loginUrl` where to send signed-out users, `sourceUrl` the source for the running version (AGPL §13).
    */
   meta?(c: Context, authenticated: boolean): Record<string, unknown> | Promise<Record<string, unknown>>;
+  /**
+   * Public URLs shown for a monitor. Defaults to `<request origin>/ping/<slug>` and
+   * `<request origin>/badge/<badgeId>.svg`; hosts that route pings differently override them.
+   */
+  publicUrls?(c: Context, m: { slug: string; badgeId: string }): { pingUrl: string; badgeUrl: string };
 }
 
 export type AppEnv = { Variables: { engine: EngineClient; principal: Principal } };
@@ -173,11 +178,11 @@ export function createApp(opts: ServerOptions): Hono<AppEnv> {
   };
   const doc = (d: RouteDoc) => { docs.push(d); return need(d.scope === "public" ? "read" : d.scope); };
   const origin = (c: Context) => new URL(c.req.url).origin;
-  const decorate = (c: Context) => (m: MonitorView) => ({
-    ...m,
-    pingUrl: m.kind === "heartbeat" ? `${origin(c)}/ping/${m.slug}` : null,
-    badgeUrl: `${origin(c)}/badge/${m.badgeId}.svg`,
-  });
+  const urls = (c: Context, m: MonitorView) => opts.publicUrls?.(c, m) ?? { pingUrl: `${origin(c)}/ping/${m.slug}`, badgeUrl: `${origin(c)}/badge/${m.badgeId}.svg` };
+  const decorate = (c: Context) => (m: MonitorView) => {
+    const u = urls(c, m);
+    return { ...m, pingUrl: m.kind === "heartbeat" ? u.pingUrl : null, badgeUrl: u.badgeUrl };
+  };
   const E = (c: Context<AppEnv>) => c.get("engine");
   const int = (v: string | undefined) => (v && /^\d+$/.test(v) ? Number(v) : undefined);
 

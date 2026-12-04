@@ -48,4 +48,14 @@ describe("host extension points", () => {
       name: "cronlatch", version: "9.9.9", mode: "custom", authenticated: false, login: "external",
     });
   });
+  it("lets hosts choose public ping and badge URLs", async () => {
+    const m = { id: "mon_1", kind: "heartbeat", slug: "s".repeat(22), badgeId: "b".repeat(16), name: "x" };
+    const engine = { listMonitors: async () => ({ ok: true, data: [m] }) } as unknown as import("@cronlatch/core").EngineClient;
+    const base = { version: "1", mode: "custom", tenant: () => engine, authenticate: async () => ({ kind: "token" as const, id: "t", scopes: ["read" as const] }) };
+    const plain = await (await createApp(base).request("https://h.example/api/v1/monitors")).json() as Record<string, string>[];
+    expect(plain[0]).toMatchObject({ pingUrl: `https://h.example/ping/${m.slug}`, badgeUrl: `https://h.example/badge/${m.badgeId}.svg` });
+    const hosted = createApp({ ...base, publicUrls: (_c, x) => ({ pingUrl: `https://ping.example/t1/${x.slug}`, badgeUrl: `https://ping.example/badge/t1/${x.badgeId}.svg` }) });
+    const out = await (await hosted.request("https://h.example/api/v1/monitors")).json() as Record<string, string>[];
+    expect(out[0]).toMatchObject({ pingUrl: `https://ping.example/t1/${m.slug}`, badgeUrl: `https://ping.example/badge/t1/${m.badgeId}.svg` });
+  });
 });

@@ -16,4 +16,4 @@ export * from "./engine/logic";
 export * from "./engine/engine";
 export * from "./engine/migrations";
 export { CronlatchDO, ENGINE_METHODS, emailFromEnv, engineClient, type EngineClient, type EngineMethod, type InvokeResult, type CoreEnv } from "./do";
-export const VERSION = "0.1.0-rc2";
+export const VERSION = "0.1.0-rc3";

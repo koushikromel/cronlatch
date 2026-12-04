@@ -1,10 +1,14 @@
 # Changelog
 
+## 0.1.0-rc3 (unreleased)
+
+- Hosts: `createApp({ publicUrls })` chooses the ping and badge URLs shown for each monitor.
+
 ## 0.1.0-rc2 (unreleased)
 
 - Hosts: alert delivery and channel tests now honour the tenant's allowed channel kinds, so lowering limits disables a channel without deleting it.
 - Hosts: `@cronlatch/core/testkit` exports `conformanceCases`, behaviour checks that any host subclassing `CronlatchDO` can run against its own class.
-- The dashboard's source link now matches the release tag (`v0.1.0-rc2`).
+- The dashboard's source link now matches the release tag.
 - Self-host bundle is 45% smaller (318 KB, 96 KB gzip): only zod's English messages are bundled.
 
 ## 0.1.0-rc1 (unreleased)
