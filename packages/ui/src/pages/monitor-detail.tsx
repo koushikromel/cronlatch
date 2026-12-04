@@ -121,7 +121,7 @@ function PingCard({ m, onRotate, canWrite }: { m: Monitor; onRotate(): void; can
   return (
     <Card title="Ping URL" actions={canWrite ? <Button variant="ghost" onClick={onRotate}>Rotate</Button> : null}>
       <CopyField label="Ping URL" value={m.pingUrl!} />
-      <p class="hint">Append <code>/start</code>, <code>/fail</code> or an exit code like <code>/0</code> or <code>/1</code>. GET, POST and HEAD all work; a POST body (up to 10 KB) is stored with the event.</p>
+      <p class="hint">Append <code>/start</code>, <code>/fail</code> or an exit code like <code>/0</code> or <code>/1</code>. GET, POST and HEAD all work; with POST, the end of the body (up to 2 KB, e.g. your script's output) is stored with the event.</p>
       <Tabs tabs={SNIPPET_TABS} value={tab} onChange={(v) => setTab(v)} />
       <CodeBlock code={snippet(tab, m.pingUrl!, cron)} />
     </Card>

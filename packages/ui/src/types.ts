@@ -54,6 +54,8 @@ export interface Meta {
   name: string; version: string; mode: string; authenticated: boolean;
   login?: "admin-token" | "external"; loginUrl?: string;
   scopes?: string[]; settings?: Settings | null; usage?: Usage | null;
+  /** Where the source for the running version lives (AGPL-3.0 §13). */
+  sourceUrl?: string;
   nav?: NavLink[]; banner?: { text: string; href?: string; tone?: "info" | "warn" | "danger" } | null; limitHelp?: NavLink | null;
 }
 

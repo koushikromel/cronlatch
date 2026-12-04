@@ -80,6 +80,17 @@ describe("heartbeats end to end", () => {
     const ev = engine.listEvents(h.id).events.map((e) => e.type);
     expect(ev).toEqual(["ping", "down", "ping"]);
   }));
+  it("keeps the end of long ping bodies (command output), capped at 2 KB", () => withEngine(async ({ engine }) => {
+    const h = await engine.createMonitor(heartbeat());
+    const output = Array.from({ length: 400 }, (_, i) => `line ${i}`).join("\n") + "\n$ ./backup.sh\nexit 0 after 3.2s";
+    await engine.ping(h.slug, { type: "success" }, { body: output });
+    const d = engine.listEvents(h.id).events[0]!.detail!;
+    expect(d.length).toBe(2048);
+    expect(d.startsWith("…")).toBe(true);
+    expect(d.endsWith("exit 0 after 3.2s")).toBe(true);
+    await engine.ping(h.slug, { type: "success" }, { body: "short" });
+    expect(engine.listEvents(h.id).events[0]!.detail).toBe("short");
+  }));
   it("fail and exit-code pings alert immediately and carry the body", () => withEngine(async ({ engine }) => {
     await engine.createChannel({ kind: "webhook", name: "hook", config: { url: "https://hooks.example.com/x" } });
     const h = await engine.createMonitor(heartbeat());
@@ -338,6 +349,15 @@ describe("tokens, settings, export/import, retention", () => {
     expect(hb.channelIds).toHaveLength(1);
     await expect(engine.importData({ nope: 1 })).rejects.toThrow(/not a cronlatch export/);
   })));
+  it("import skips channels whose secrets were masked instead of storing the mask", () => withEngine(async ({ engine }) => {
+    await engine.createChannel({ kind: "webhook", name: "hook", config: { url: "https://hooks.example.com/x", secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" } });
+    await engine.createChannel({ kind: "email", name: "mail", config: { to: ["ops@example.com"] } });
+    return engine.exportData();
+  }).then((masked) => withEngine(async ({ engine }) => {
+    const r = await engine.importData(masked);
+    expect(r.channels).toBe(1);
+    expect(r.skipped).toEqual([expect.stringMatching(/^channel hook: its secrets are not in this export/)]);
+  })));
   it("prunes day tables past retention with DROP TABLE", () => withEngine(async ({ engine, clock, sql }) => {
     await engine.setLimits({ retentionDays: 2 });
     const h = await engine.createMonitor(heartbeat());
@@ -358,6 +378,14 @@ describe("cost budgets (rows written, measured like Cloudflare bills them)", () 
     await engine.ping(h.slug, { type: "success" });
     expect(sql.written()).toBe(2);
     expect(alarms.sets).toBe(setsBefore);
+  }));
+  it("with history set to 'changes', a routine ping writes 1 row", () => withEngine(async ({ engine, sql }) => {
+    engine.updateSettings({ historyMode: "changes" });
+    const h = await engine.createMonitor(heartbeat());
+    await engine.ping(h.slug, { type: "success" });
+    sql.reset();
+    await engine.ping(h.slug, { type: "success" });
+    expect(sql.written()).toBe(1);
   }));
   it("a scheduled job run writes 2 rows", () => withEngine(async ({ engine, sql, clock }) => {
     const j = await engine.createMonitor(job());

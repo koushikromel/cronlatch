@@ -25,7 +25,7 @@ export interface ServerOptions {
   /**
    * Extra fields merged into GET /api/v1/meta, read by the dashboard. Recognised keys:
    * `nav` ({label, href}[]) extra navigation links, `banner` ({text, href?, tone?}) a notice,
-   * `limitHelp` ({label, href}) shown next to limit errors, `loginUrl` where to send signed-out users.
+   * `limitHelp` ({label, href}) shown next to limit errors, `loginUrl` where to send signed-out users, `sourceUrl` the source for the running version (AGPL §13).
    */
   meta?(c: Context, authenticated: boolean): Record<string, unknown> | Promise<Record<string, unknown>>;
 }

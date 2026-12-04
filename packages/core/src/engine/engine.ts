@@ -91,6 +91,8 @@ export interface TickReport { now: number; deadlinesMissed: number; jobsRun: num
 const RETRY_BACKOFF_MS = [30_000, 120_000, 600_000, 1_800_000];
 const MAX_ALERT_ATTEMPTS = RETRY_BACKOFF_MS.length + 1;
 const DETAIL_MAX = 2048;
+/** Ping bodies are usually command output, where the end matters most: keep the last part. */
+const tailOf = (s: string, max: number) => (s.length <= max ? s : `…${s.slice(s.length - max + 1)}`);
 const JOB_CONCURRENCY = 6;
 
 const json = <T>(s: string | null | undefined, d: T): T => {
@@ -363,7 +365,7 @@ export class Engine {
         ok: signal.type === "start" ? null : signal.type === "success",
         exitCode: signal.type === "fail" ? signal.exitCode ?? null : signal.type === "success" ? 0 : null,
         durationMs: step.patch.lastDurationMs ?? null,
-        detail: opts.body || (step.transition ? step.reason : null),
+        detail: opts.body ? tailOf(opts.body, DETAIL_MAX) : step.transition ? step.reason : null,
       });
     }
     if (step.transition) await this.#ensureWake(now);
@@ -969,6 +971,7 @@ export class Engine {
     let channels = 0;
     for (const c of (d.channels ?? []) as { id: string; kind: ChannelKind; name: string; isDefault?: boolean; config: Record<string, unknown> }[]) {
       try {
+        if (Object.values(c.config ?? {}).some((v) => typeof v === "string" && v.includes(MASK))) throw new Error("its secrets are not in this export (export with secrets to move channels)");
         const created = await this.createChannel({ kind: c.kind, name: c.name, config: c.config, isDefault: c.isDefault ?? true });
         idMap.set(c.id, created.id);
         channels++;

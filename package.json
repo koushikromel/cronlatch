@@ -13,11 +13,12 @@
     "test": "npm run test --workspaces --if-present && npm run test:python",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build -w @cronlatch/ui && npm run build -w @cronlatch/selfhost && npm run build -w cronlatch",
-    "purity": "node scripts/purity.mjs",
-    "check": "npm run purity && npm run typecheck && npm run build && npm test && npm run smoke && node scripts/e2e-ui.mjs",
+    "purity": "node scripts/purity.mjs && node scripts/purity.mjs --history",
+    "check": "npm run purity && npm run secrets && npm run typecheck && npm run build && npm test && npm run smoke && node scripts/e2e-ui.mjs",
     "smoke": "node scripts/smoke-selfhost.mjs",
     "e2e": "npm run build && node scripts/e2e-ui.mjs",
-    "test:python": "python3 -m unittest discover -s clients/python/tests"
+    "test:python": "python3 -m unittest discover -s clients/python/tests",
+    "secrets": "node scripts/secret-scan.mjs"
   },
   "engines": {
     "node": ">=18"

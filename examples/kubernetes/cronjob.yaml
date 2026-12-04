@@ -1,0 +1,32 @@
+# A CronJob that reports to cronlatch. Store the ping URL in a Secret:
+#   kubectl create secret generic backup-heartbeat --from-literal=url=https://cronlatch.you.workers.dev/ping/<key>
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly-backup
+spec:
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: backup
+              image: your-registry/backup:latest
+              env:
+                - name: PING_URL
+                  valueFrom: { secretKeyRef: { name: backup-heartbeat, key: url } }
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  curl -fsS -m 10 --retry 2 "$PING_URL/start" || true
+                  if /app/backup.sh; then
+                    curl -fsS -m 10 --retry 2 "$PING_URL" || true
+                  else
+                    code=$?
+                    curl -fsS -m 10 --retry 2 "$PING_URL/$code" || true
+                    exit $code
+                  fi

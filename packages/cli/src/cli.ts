@@ -23,7 +23,7 @@ Heartbeats
   ping <ping-url> [start|fail|<exit-code>] [--body <text>]
   run --url <ping-url> [--] <command> [args…]
                                           Run a command: sends start, then its exit code and the
-                                          last 10 KB of output. Exits with the command's code.
+                                          end of its output. Exits with the command's code.
 
 Monitors (need --url/--token, CRONLATCH_URL/CRONLATCH_TOKEN, or \`cronlatch login\`)
   monitors [list] [--json]
@@ -104,7 +104,8 @@ export async function runWrapped(pingUrl: string, cmd: string[], opts: { start?:
     });
   });
   const secs = ((Date.now() - started) / 1000).toFixed(1);
-  const body = `$ ${cmd.join(" ")}\nexit ${code} after ${secs}s\n\n${tail.subarray(Math.max(0, tail.length - limit)).toString("utf8")}`;
+  // The summary goes last: the server keeps the end of the body.
+  const body = `${tail.subarray(Math.max(0, tail.length - limit)).toString("utf8").replace(/\n?$/, "\n")}\n$ ${cmd.join(" ")}\nexit ${code} after ${secs}s`;
   const ok = await ping(pingUrl, Math.min(code, 255), { body });
   if (!ok) err("cronlatch: warning: could not report the result (the command itself finished).");
   return code;

@@ -1,0 +1,26 @@
+# .github/workflows/nightly.yml
+# Add the heartbeat's ping URL as the repository secret CRONLATCH_PING_URL.
+# GitHub's own schedule can be delayed or skipped; the heartbeat tells you when it was.
+name: nightly
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Report start
+        run: curl -fsS -m 10 --retry 3 "${{ secrets.CRONLATCH_PING_URL }}/start" || true
+      - name: Do the work
+        run: ./scripts/nightly.sh
+      - name: Report result
+        if: always()
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            curl -fsS -m 10 --retry 3 "${{ secrets.CRONLATCH_PING_URL }}" || true
+          else
+            curl -fsS -m 10 --retry 3 "${{ secrets.CRONLATCH_PING_URL }}/fail" || true
+          fi

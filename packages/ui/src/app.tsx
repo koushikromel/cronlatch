@@ -88,7 +88,7 @@ export function App() {
             {meta.usage ? <UsageMini /> : null}
             <div class="row between">
               <a class="muted small" href="/api/v1/openapi.json" target="_blank" rel="noopener">API</a>
-              <span class="muted small">v{meta.version}</span>
+              <a class="muted small" href={meta.sourceUrl ?? `https://github.com/koushikromel/cronlatch/tree/v${meta.version}`} target="_blank" rel="noopener" title="Source code for this version (AGPL-3.0)">v{meta.version}</a>
               {meta.login !== "external" ? <button type="button" class="link small" onClick={logout}>Sign out</button> : null}
             </div>
           </div>

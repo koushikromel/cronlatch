@@ -95,8 +95,13 @@ describe("deploy", () => {
     const r = await deploy(opts);
     expect(r.generated).toBe(true);
     expect(r.url).toBe("https://cronlatch.someone.workers.dev");
-    const [c] = calls();
+    const [c, c2] = calls();
     expect(c.hasWorker && c.hasUi).toBe(true);
+    expect(c.config.vars?.PUBLIC_URL).toBeUndefined();
+    // follow-up deploy sets PUBLIC_URL once the workers.dev URL is known, without resending secrets
+    expect(c2.config.vars).toEqual({ PUBLIC_URL: "https://cronlatch.someone.workers.dev" });
+    expect(c2.secrets).toBeNull();
+    expect(calls()).toHaveLength(2);
     expect(c.args).toContain("--secrets-file");
     expect(c.secretsMode).toBe(0o600);
     expect(c.secrets.ADMIN_TOKEN).toBe(r.state.adminToken);
@@ -115,11 +120,13 @@ describe("deploy", () => {
     const second = await deploy({ ...opts, upgrade: true, secrets: { RESEND_API_KEY: "re_123" } });
     expect(second.generated).toBe(false);
     expect(second.state.encryptionKey).toBe(first.state.encryptionKey);
-    const [, c2] = calls();
-    expect(c2.secrets).toEqual({ RESEND_API_KEY: "re_123" });
+    const up = calls()[2];
+    expect(up.secrets).toEqual({ RESEND_API_KEY: "re_123" });
+    expect(up.config.vars).toEqual({ PUBLIC_URL: first.url });
     const third = await deploy({ ...opts, upgrade: true });
     expect(third.state.adminToken).toBe(first.state.adminToken);
-    expect(calls()[2].args).not.toContain("--secrets-file");
+    expect(calls()).toHaveLength(4);
+    expect(calls()[3].args).not.toContain("--secrets-file");
   });
 
   it("upgrade without a saved instance fails clearly; a failed first deploy saves nothing", async () => {

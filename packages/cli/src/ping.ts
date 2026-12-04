@@ -3,7 +3,7 @@
 export type Signal = "success" | "start" | "fail" | number;
 
 export interface PingOptions {
-  /** Text stored with the event (truncated to 10 KB by the server). */
+  /** Text stored with the event. Up to 10 KB is sent; the server keeps the last 2 KB. */
   body?: string;
   /** Per-attempt timeout (default 10 s). */
   timeoutMs?: number;

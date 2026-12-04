@@ -29,7 +29,7 @@ async function appFor(env: Env) {
 }
 
 function misconfigured(msg: string) {
-  return new Response(`cronlatch is not configured: ${msg}\nSee https://github.com/koushikromel/cronlatch#self-host\n`, { status: 500, headers: { "content-type": "text/plain" } });
+  return new Response(`cronlatch is not configured: ${msg}\nSee https://github.com/koushikromel/cronlatch/blob/main/docs/self-hosting.md\n`, { status: 500, headers: { "content-type": "text/plain" } });
 }
 
 export default {

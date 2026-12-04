@@ -41,7 +41,8 @@ def main(argv=None) -> int:
                 tail.append(line)
         code = proc.returncode
         code = code if code >= 0 else 128 - code
-        body = f"$ {' '.join(cmd)}\nexit {code} after {time.time() - started:.1f}s\n\n{''.join(tail)}"
+        # The summary goes last: the server keeps the end of the body.
+        body = f"{''.join(tail).rstrip(chr(10))}\n\n$ {' '.join(cmd)}\nexit {code} after {time.time() - started:.1f}s"
         if not ping(a.url, min(code, 255), body=body):
             print("cronlatch: warning: could not report the result", file=sys.stderr)
         return code

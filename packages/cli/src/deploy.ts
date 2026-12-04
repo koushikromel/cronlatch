@@ -102,6 +102,10 @@ function run(cmd: string[], cwd: string, env: NodeJS.ProcessEnv, log: (s: string
 
 export async function deploy(o: DeployOptions): Promise<{ state: InstanceState; url: string | null; generated: boolean }> {
   if (!NAME_RE.test(o.name)) throw new Error(`invalid worker name "${o.name}": use lowercase letters, digits and dashes`);
+  if (!process.env.CRONLATCH_WRANGLER) {
+    const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
+    if (major < 22 || (major === 22 && minor < 12)) throw new Error(`deploying needs Node.js 22.12 or newer (wrangler 4 requires it); this is ${process.versions.node}. The rest of the CLI works on Node.js 18.18+.`);
+  }
   const bundle = locateBundle();
   const manifest = JSON.parse(readFileSync(join(bundle, "manifest.json"), "utf8")) as Manifest;
 
@@ -112,34 +116,45 @@ export async function deploy(o: DeployOptions): Promise<{ state: InstanceState; 
     state = { name: o.name, url: null, adminToken: randomToken(32), encryptionKey: randomToken(32), createdAt: new Date().toISOString(), lastDeployAt: null, version: null };
     generated = true;
   }
-  const publicUrl = o.publicUrl ?? (state.url && !state.url.endsWith(".workers.dev") ? state.url : undefined);
+  const publicUrl = o.publicUrl ?? state.url ?? undefined;
 
   const dir = mkdtempSync(join(tmpdir(), "cronlatch-deploy-"));
-  try {
-    cpSync(join(bundle, "worker.js"), join(dir, "worker.js"));
-    cpSync(join(bundle, "ui"), join(dir, "ui"), { recursive: true });
-    writeFileSync(join(dir, "wrangler.json"), JSON.stringify(buildWranglerConfig(manifest, { ...o, publicUrl }), null, 2));
+  const env = { ...process.env, ...(o.accountId ? { CLOUDFLARE_ACCOUNT_ID: o.accountId } : {}) };
+  const once = async (url: string | undefined, secrets: Record<string, string>) => {
+    writeFileSync(join(dir, "wrangler.json"), JSON.stringify(buildWranglerConfig(manifest, { ...o, publicUrl: url }), null, 2));
     const args = ["deploy", "--config", join(dir, "wrangler.json")];
-    // Credentials go up only when new (first install) or when extra secrets are given;
-    // otherwise existing secrets on the Worker are left untouched.
-    const secrets: Record<string, string> = { ...o.secrets };
-    if (generated) Object.assign(secrets, { ADMIN_TOKEN: state.adminToken, ENCRYPTION_KEY: state.encryptionKey });
     if (Object.keys(secrets).length) {
       writeFileSync(join(dir, "secrets.json"), JSON.stringify(secrets), { mode: 0o600 });
       args.push("--secrets-file", join(dir, "secrets.json"));
     }
     if (o.dryRun) args.push("--dry-run", "--outdir", join(dir, "out"));
-    const env = { ...process.env, ...(o.accountId ? { CLOUDFLARE_ACCOUNT_ID: o.accountId } : {}) };
+    try { return await run([...wranglerCommand(), ...args], dir, env, o.log); }
+    finally { rmSync(join(dir, "secrets.json"), { force: true }); }
+  };
+  try {
+    cpSync(join(bundle, "worker.js"), join(dir, "worker.js"));
+    cpSync(join(bundle, "ui"), join(dir, "ui"), { recursive: true });
+    // Credentials go up only when new (first install) or when extra secrets are given;
+    // otherwise existing secrets on the Worker are left untouched.
+    const secrets: Record<string, string> = { ...o.secrets };
+    if (generated) Object.assign(secrets, { ADMIN_TOKEN: state.adminToken, ENCRYPTION_KEY: state.encryptionKey });
     o.log(`${o.dryRun ? "Checking" : "Deploying"} cronlatch ${manifest.version} as Worker "${o.name}"…`);
-    const r = await run([...wranglerCommand(), ...args], dir, env, o.log);
+    const r = await once(publicUrl, secrets);
     if (r.code !== 0) throw new Error(`wrangler exited with code ${r.code}. Nothing was saved${generated ? "; the generated credentials were discarded" : ""}.`);
-    const url = publicUrl ?? r.output.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i)?.[0] ?? state.url;
+    const url = publicUrl ?? r.output.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i)?.[0] ?? null;
     if (!o.dryRun) {
-      state = { ...state, url: url ?? null, lastDeployAt: new Date().toISOString(), version: manifest.version };
+      state = { ...state, url, lastDeployAt: new Date().toISOString(), version: manifest.version };
       saveInstance(state);
       if (url) saveConfig({ url, token: state.adminToken });
+      // First install on workers.dev: the URL is only known now. Set PUBLIC_URL so alerts link
+      // to the dashboard and jobs can't target the instance itself.
+      if (url && !publicUrl) {
+        o.log(`Setting PUBLIC_URL to ${url}…`);
+        const again = await once(url, {});
+        if (again.code !== 0) o.log("Warning: could not set PUBLIC_URL. Run `cronlatch upgrade` to retry; everything else is deployed.");
+      }
     }
-    return { state, url: url ?? null, generated };
+    return { state, url, generated };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
