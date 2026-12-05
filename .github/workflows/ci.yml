@@ -35,10 +35,11 @@ jobs:
           CHROME_PATH: /usr/bin/google-chrome
 
   python-old:
-    runs-on: ubuntu-latest
+    # Pinned: newer runner images may not ship the oldest supported Python.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.8"
+          python-version: "3.9"
       - run: python -m unittest discover -s clients/python/tests

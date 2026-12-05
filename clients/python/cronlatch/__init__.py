@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 """cronlatch client for Python: heartbeat pings, a monitor() wrapper, the HTTP API, and
-Standard Webhooks signature verification. Standard library only, Python 3.8+."""
+Standard Webhooks signature verification. Standard library only, Python 3.9+."""
 
 from __future__ import annotations
 

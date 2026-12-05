@@ -20,7 +20,7 @@ npm run e2e         # browser test; needs Google Chrome (CHROME_PATH to override
 npm run check       # all of the above plus typecheck and the repository scans
 ```
 
-Node.js 22.12+ and Python 3.8+ are enough. Everything runs locally; no Cloudflare account is needed.
+Node.js 22.12+ and Python 3.9+ are enough. Everything runs locally; no Cloudflare account is needed.
 
 ## Guidelines
 

@@ -5,7 +5,7 @@
 ```sh
 npm i cronlatch          # library (TypeScript types included, no dependencies)
 npx cronlatch <command>  # CLI without installing
-pip install cronlatch    # Python client (standard library only; Python 3.8+)
+pip install cronlatch    # Python client (standard library only; Python 3.9+)
 ```
 
 The npm package and the Python package are MIT licensed.

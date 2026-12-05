@@ -1,6 +1,6 @@
 # cronlatch for Python
 
-Client for [cronlatch](https://github.com/koushikromel/cronlatch): report heartbeats, verify signed job requests, and manage monitors. Standard library only; Python 3.8+.
+Client for [cronlatch](https://github.com/koushikromel/cronlatch): report heartbeats, verify signed job requests, and manage monitors. Standard library only; Python 3.9+.
 
 ```python
 from cronlatch import monitor, ping, verify_signature, Client
