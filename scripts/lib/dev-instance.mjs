@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 export const root = resolve(import.meta.dirname, "../..");
 export const ADMIN_TOKEN = "smoke-admin-token-0123456789abcdef";
 
-export async function startInstance({ withUi = false, port = 8790 + Math.floor(Math.random() * 100), vars = {} } = {}) {
+export async function startInstance({ withUi = false, port = 8790 + Math.floor(Math.random() * 100), vars = {}, secrets = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "cronlatch-dev-"));
   const config = {
     name: "cronlatch-local",
@@ -21,10 +21,10 @@ export async function startInstance({ withUi = false, port = 8790 + Math.floor(M
   if (withUi) {
     const ui = join(root, "packages/ui/dist");
     if (!existsSync(join(ui, "index.html"))) throw new Error("build the UI first: npm run build -w @cronlatch/ui");
-    config.assets = { directory: ui, binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: ["/api/*", "/ping/*", "/badge/*", "/auth/*", "/healthz"] };
+    config.assets = { directory: ui, binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: ["/", "/api/*", "/ping/*", "/badge/*", "/auth/*", "/healthz"] };
   }
   writeFileSync(join(dir, "wrangler.json"), JSON.stringify(config, null, 2));
-  writeFileSync(join(dir, ".dev.vars"), `ADMIN_TOKEN=${ADMIN_TOKEN}\nENCRYPTION_KEY=smoke-encryption-key-0123456789\n`);
+  writeFileSync(join(dir, ".dev.vars"), Object.entries({ ADMIN_TOKEN, ENCRYPTION_KEY: "smoke-encryption-key-0123456789", ...secrets }).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
   const child = spawn(join(root, "node_modules/.bin/wrangler"), ["dev", "--config", join(dir, "wrangler.json"), "--port", String(port), "--ip", "127.0.0.1", "--persist-to", join(dir, "state")], {
     cwd: dir, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" },
   });
@@ -36,7 +36,7 @@ export async function startInstance({ withUi = false, port = 8790 + Math.floor(M
   const base = `http://127.0.0.1:${port}`;
   const end = Date.now() + 60_000;
   while (Date.now() < end) {
-    try { if ((await fetch(`${base}/healthz`)).ok) return { base, port, stop, log: () => log }; } catch {}
+    try { await fetch(`${base}/healthz`); return { base, port, stop, log: () => log }; } catch {}
     await new Promise((r) => setTimeout(r, 300));
   }
   stop();

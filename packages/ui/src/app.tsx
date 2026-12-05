@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import { api, onUnauthorized } from "./api";
-import { ErrorBox, Loading } from "./components";
+import { FatalScreen, Loading } from "./components";
 import { AlertsPage } from "./pages/alerts";
 import { ChannelsPage } from "./pages/channels";
 import { LoginPage } from "./pages/login";
@@ -58,7 +58,7 @@ export function App() {
     can: (s) => !!meta.scopes?.includes(s),
   }, [meta, refreshMeta, toast]);
 
-  if (error && !meta) return <main class="center"><ErrorBox error={error} onRetry={refreshMeta} /></main>;
+  if (error && !meta) return <FatalScreen error={error} onRetry={() => void refreshMeta()} />;
   if (!meta || !ctx) return <main class="center"><Loading /></main>;
   if (!meta.authenticated) {
     if (meta.login === "external" && meta.loginUrl) { location.href = meta.loginUrl; return <main class="center"><Loading label="Redirecting to sign in…" /></main>; }

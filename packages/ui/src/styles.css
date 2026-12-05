@@ -254,3 +254,7 @@ a.tag:hover { text-decoration: none; border-color: var(--accent); }
   .event-row { grid-template-columns: 12px 1fr auto; }
   .event-row time { grid-column: 2 / 4; }
 }
+
+.fatal-card { max-width: 36rem; width: 100%; gap: 12px; }
+.fatal-card h1 { font-size: 1.35rem; }
+.fatal-card .logo { margin-bottom: 0; }

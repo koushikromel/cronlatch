@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/app";
+import { ErrorBoundary, FatalScreen } from "../src/components";
 
 type Handler = (init: RequestInit & { url: string }) => unknown;
 let routes: Record<string, Handler>;
@@ -92,5 +93,34 @@ describe("dashboard", () => {
     routes["GET /api/v1/monitors"] = () => new Response(JSON.stringify({ title: "Unauthorized", status: 401, code: "unauthorized", detail: "missing or invalid credentials" }), { status: 401 });
     render(<App />);
     expect(await screen.findByLabelText("Admin token")).toBeTruthy();
+  });
+
+  it("shows a configuration error instead of a blank page when the instance is not set up", async () => {
+    routes["GET /api/v1/meta"] = () => new Response(
+      "cronlatch is not configured: set the ADMIN_TOKEN secret (at least 24 characters)\nSee https://github.com/koushikromel/cronlatch/blob/main/docs/self-hosting.md\n",
+      { status: 500, headers: { "content-type": "text/plain" } },
+    );
+    render(<App />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toMatch(/cronlatch is not configured/);
+    expect(alert.textContent).toMatch(/ADMIN_TOKEN secret \(at least 24 characters\)/);
+    expect(alert.textContent).not.toMatch(/See https:\/\/github\.com/);
+    const docs = screen.getByRole("link", { name: /self-hosting docs/i });
+    expect(docs.getAttribute("href")).toBe("https://github.com/koushikromel/cronlatch/blob/main/docs/self-hosting.md");
+    expect(screen.getByRole("button", { name: /try again/i })).toBeTruthy();
+  });
+
+  it("shows a reachability error when the API cannot be contacted", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: /can't reach the server/i })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /self-hosting docs/i })).toBeTruthy();
+  });
+
+  it("catches a render crash in an error boundary instead of going blank", () => {
+    function Boom(): never { throw new Error("boom from render"); }
+    render(<ErrorBoundary fallback={(error, reset) => <FatalScreen error={error} onRetry={reset} />}><Boom /></ErrorBoundary>);
+    expect(screen.getByRole("alert").textContent).toMatch(/boom from render/);
+    expect(screen.getByRole("heading", { name: /the dashboard failed to load/i })).toBeTruthy();
   });
 });

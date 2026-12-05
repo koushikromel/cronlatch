@@ -10,3 +10,4 @@ __pycache__/
 .venv/
 clients/python/build/
 .cronlatch-deploy/
+.cloudflare/

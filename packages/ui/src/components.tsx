@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+import { Component } from "preact";
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 import { ApiError } from "./api";
 import { STATUS_LABEL } from "./format";
-import { useApp } from "./state";
+import { Ctx, useApp } from "./state";
 import type { Status } from "./types";
+
+export const SELF_HOSTING_DOCS = "https://github.com/koushikromel/cronlatch/blob/main/docs/self-hosting.md";
 
 export function StatusPill({ status, title }: { status: Status; title?: string }) {
   return <span class={`pill pill-${status}`} title={title}><span class="dot" aria-hidden="true" />{STATUS_LABEL[status]}</span>;
@@ -29,17 +32,48 @@ export function Field({ label, hint, error, children, id }: { label: string; hin
 }
 
 export function ErrorBox({ error, onRetry }: { error: Error | null; onRetry?: () => void }) {
-  const { meta } = useApp();
+  // Safe without <Ctx.Provider> — this box is also shown when /meta itself failed.
+  const ctx = useContext(Ctx);
   if (!error) return null;
   const limit = error instanceof ApiError && error.code === "limit_exceeded";
   return (
     <div class="callout callout-danger" role="alert">
       <strong>{limit ? "Limit reached" : "Something went wrong"}</strong>
       <span>{error.message}</span>
-      {limit && meta.limitHelp ? <a class="btn btn-primary" href={meta.limitHelp.href} data-native>{meta.limitHelp.label}</a> : null}
+      {limit && ctx?.meta.limitHelp ? <a class="btn btn-primary" href={ctx.meta.limitHelp.href} data-native>{ctx.meta.limitHelp.label}</a> : null}
       {onRetry ? <Button variant="ghost" onClick={onRetry}>Try again</Button> : null}
     </div>
   );
+}
+
+/** Full-page error used when the dashboard cannot boot (API, network, or a render crash). */
+export function FatalScreen({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+  const misconfigured = /not configured/i.test(error.message);
+  const offline = error instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(error.message);
+  const title = misconfigured ? "cronlatch is not configured" : offline ? "Can't reach the server" : "The dashboard failed to load";
+  const message = error.message
+    .replace(/\n?See https:\/\/github\.com\/koushikromel\/cronlatch\/blob\/main\/docs\/self-hosting\.md\s*$/i, "")
+    .trim() || (offline ? "Check your connection and that the Worker is running, then try again." : "An unexpected error stopped the dashboard.");
+  return (
+    <main class="center" data-fatal>
+      <div class="card fatal-card" role="alert">
+        <p class="logo big"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg><span>cronlatch</span></p>
+        <h1>{title}</h1>
+        <p>{message}</p>
+        <p><a href={SELF_HOSTING_DOCS} target="_blank" rel="noopener">Self-hosting docs</a></p>
+        {onRetry ? <Button variant="primary" onClick={onRetry}>Try again</Button> : null}
+      </div>
+    </main>
+  );
+}
+
+export class ErrorBoundary extends Component<{ children: ComponentChildren; fallback: (error: Error, reset: () => void) => ComponentChildren }, { error: Error | null }> {
+  override state = { error: null as Error | null };
+  static override getDerivedStateFromError(error: Error) { return { error }; }
+  override render() {
+    if (this.state.error) return this.props.fallback(this.state.error, () => this.setState({ error: null }));
+    return this.props.children;
+  }
 }
 
 export function Loading({ label = "Loading…" }: { label?: string }) {

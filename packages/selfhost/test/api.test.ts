@@ -23,9 +23,26 @@ describe("basics", () => {
     expect(r.headers.get("x-frame-options")).toBe("DENY");
   });
   it("refuses to run without secrets", async () => {
-    const r = await worker.fetch(new Request(`${BASE}/healthz`), { ...env, ADMIN_TOKEN: "short" } as never, createExecutionContext());
-    expect(r.status).toBe(500);
-    expect(await r.text()).toMatch(/ADMIN_TOKEN/);
+    const envShort = { ...env, ADMIN_TOKEN: "short" } as never;
+    const ctx = () => createExecutionContext();
+    const health = await worker.fetch(new Request(`${BASE}/healthz`), envShort, ctx());
+    expect(health.status).toBe(500);
+    expect(health.headers.get("content-type")).toMatch(/text\/plain/);
+    expect(await health.text()).toMatch(/ADMIN_TOKEN/);
+
+    const api = await worker.fetch(new Request(`${BASE}/api/v1/meta`), envShort, ctx());
+    expect(api.status).toBe(500);
+    expect(api.headers.get("content-type")).toMatch(/text\/plain/);
+    expect(await api.text()).toMatch(/not configured/);
+
+    const page = await worker.fetch(new Request(`${BASE}/`, { headers: { accept: "text/html" } }), envShort, ctx());
+    expect(page.status).toBe(500);
+    expect(page.headers.get("content-type")).toMatch(/text\/html/);
+    const html = await page.text();
+    expect(html).toMatch(/<h1>cronlatch is not configured<\/h1>/);
+    expect(html).toMatch(/ADMIN_TOKEN secret \(at least 24 characters\)/);
+    expect(html).toContain("https://github.com/koushikromel/cronlatch/blob/main/docs/self-hosting.md");
+    expect(html).toMatch(/self-hosting docs/);
   });
   it("unknown API paths return problem JSON", async () => {
     const r = await api("/nope");

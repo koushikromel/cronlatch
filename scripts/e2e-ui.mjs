@@ -40,6 +40,20 @@ const shot = async (name, p = page) => { if (SHOTS) await p.screenshot({ path: j
 const api = (path, init = {}) => fetch(`${inst.base}/api/v1${path}`, { ...init, headers: { authorization: `Bearer ${ADMIN_TOKEN}`, "content-type": "application/json" } }).then((r) => r.json());
 
 try {
+  // Short ADMIN_TOKEN used to leave the dashboard a blank white page: assets 200, API 500.
+  const broken = await startInstance({ withUi: true, secrets: { ADMIN_TOKEN: "short" } });
+  try {
+    const htmlRes = await fetch(broken.base, { headers: { accept: "text/html" } });
+    const html = await htmlRes.text();
+    check("misconfigured root is a styled HTML error, not a blank page", htmlRes.status === 500 && /<h1>cronlatch is not configured<\/h1>/.test(html) && /ADMIN_TOKEN/.test(html) && /self-hosting docs/.test(html), String(htmlRes.status));
+    await page.goto(`${broken.base}/monitors`);
+    const visible = await page.getByRole("alert").waitFor({ timeout: 8_000 }).then(() => true, () => false);
+    const text = visible ? await page.getByRole("alert").innerText() : await page.locator("body").innerText();
+    check("misconfigured SPA route shows the secret error and docs link", visible && /ADMIN_TOKEN/.test(text) && /self-hosting docs/i.test(text) && text.trim().length > 0, text.slice(0, 160).replace(/\n/g, " "));
+    await shot("00-misconfigured");
+    problems.length = 0; // the 500s above are the case under test, not a dashboard bug
+  } finally { broken.stop(); }
+
   const res = await page.goto(inst.base);
   const csp = res.headers()["content-security-policy"] ?? "";
   check("dashboard served with a strict CSP", csp.includes("script-src 'self'") && csp.includes("frame-ancestors 'none'"), csp.slice(0, 80));
