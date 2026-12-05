@@ -13,8 +13,8 @@ const HELP = `cronlatch ${VERSION} — cron jobs and heartbeat monitoring on you
 Usage: cronlatch <command> [options]
 
 Instance
-  deploy [--name cronlatch] [--dry-run]   Deploy to your Cloudflare account (uses wrangler)
-         [--url https://cron.example.com] [--var K=V] [--secret K=V] [--email-binding]
+  deploy [--name cronlatch] [--dry-run]   Deploy to your Cloudflare account (uses Cloudflare's cf CLI)
+         [--url https://cron.example.com] [--var K=V] [--secret K=V] [--email-binding] [--force]
   upgrade [--name cronlatch] [--dry-run]  Update an instance you deployed, keeping its data and secrets
   login --url <url> --token <token>       Save the instance URL and an API token
   doctor                                  Check the connection, credentials and versions
@@ -183,12 +183,12 @@ async function main(argv: string[]): Promise<number> {
     case "deploy": case "upgrade": {
       const { values } = parseArgs({ args: rest, options: {
         name: { type: "string", default: "cronlatch" }, "dry-run": { type: "boolean" }, url: { type: "string" }, "account-id": { type: "string" },
-        var: { type: "string", multiple: true }, secret: { type: "string", multiple: true }, "email-binding": { type: "boolean" },
+        var: { type: "string", multiple: true }, secret: { type: "string", multiple: true }, "email-binding": { type: "boolean" }, force: { type: "boolean" },
       } });
       const upgrade = cmd === "upgrade";
       const r = await deploy({
         name: values.name!, dryRun: !!values["dry-run"], publicUrl: values.url, accountId: values["account-id"],
-        vars: kv(values.var, "--var"), secrets: kv(values.secret, "--secret"), emailBinding: !!values["email-binding"], upgrade, log: (s) => err(s),
+        vars: kv(values.var, "--var"), secrets: kv(values.secret, "--secret"), emailBinding: !!values["email-binding"], force: !!values.force, upgrade, log: (s) => err(s),
       });
       if (values["dry-run"]) { out("\nDry run OK: the bundle and configuration are valid. Nothing was deployed."); return 0; }
       out("");
@@ -202,7 +202,7 @@ async function main(argv: string[]): Promise<number> {
         out(`  Back that file up: without ENCRYPTION_KEY, saved channel and header secrets can't be read.`);
       }
       if (r.url) out(`\n  The CLI now points at this instance. Try: cronlatch monitors`);
-      else out(`\n  Couldn't detect the URL from wrangler's output. Run \`cronlatch login --url <url> --token <admin token>\`.`);
+      else out(`\n  Couldn't detect the URL from cf's output. Run \`cronlatch login --url <url> --token <admin token>\`.`);
       return 0;
     }
     default:

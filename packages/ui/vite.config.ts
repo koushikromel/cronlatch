@@ -1,7 +1,7 @@
 import preact from "@preact/preset-vite";
 import { defineConfig } from "vitest/config";
 
-// `npm run dev` proxies API calls to a local `wrangler dev` (packages/selfhost) on :8787.
+// `npm run dev` proxies API calls to a local `cf dev` (packages/selfhost) on :8787.
 export default defineConfig({
   plugins: [preact()],
   build: { outDir: "dist", emptyOutDir: true, sourcemap: false, target: "es2022", assetsInlineLimit: 0 },

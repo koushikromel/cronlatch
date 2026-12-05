@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 // `cronlatch deploy` / `cronlatch upgrade`: ship the prebuilt self-host bundle to the
-// user's own Cloudflare account with wrangler. Secrets are generated locally, sent once
-// with `wrangler deploy --secrets-file`, and kept in the user's config directory.
+// user's own Cloudflare account with Cloudflare's `cf` CLI (`cf deploy --prebuilt`). Secrets are
+// generated locally, sent once with `--secrets-file`, and kept in the user's config directory.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -25,6 +25,8 @@ export interface DeployOptions {
   emailBinding: boolean;
   /** upgrade: never generate new credentials. */
   upgrade: boolean;
+  /** Pass `--force` to `cf deploy`: upload even when the Worker has changes made outside this CLI. */
+  force?: boolean;
   log(msg: string): void;
 }
 
@@ -47,45 +49,75 @@ export function locateBundle(): string {
   return found;
 }
 
-export function wranglerCommand(): string[] {
-  if (process.env.CRONLATCH_WRANGLER) return process.env.CRONLATCH_WRANGLER.split(" ");
-  for (const from of [join(process.cwd(), "noop.js"), fileURLToPath(import.meta.url)]) {
-    try {
-      // wrangler's "exports" hide bin/, so resolve package.json and use its "bin" entry.
-      const pkgPath = createRequire(from).resolve("wrangler/package.json");
-      const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { version: string; bin: Record<string, string> };
-      if (Number(pkg.version.split(".")[0]) >= 4 && pkg.bin.wrangler) return [process.execPath, join(dirname(pkgPath), pkg.bin.wrangler)];
-    } catch { /* not installed here */ }
-  }
-  return [process.platform === "win32" ? "npx.cmd" : "npx", "--yes", "wrangler@4"];
+/** `cf` is in open beta; this is the release the deploy path was written and tested against. */
+export const CF_PACKAGE = "cf@latest";
+
+/** Node.js lines `cf` supports (its `engines`: ^22.23.0 || ^24.22.0 || ^26.12.0). */
+export function nodeSupportsCf(version: string): boolean {
+  const [major = 0, minor = 0] = version.split(".").map(Number);
+  return (major === 22 && minor >= 23) || (major === 24 && minor >= 22) || (major === 26 && minor >= 12) || major > 26;
 }
 
-interface Manifest { version: string; compatibility_date: string; durable_objects: unknown; migrations: unknown; assets: { not_found_handling: string; run_worker_first: string[] } }
+export function cfCommand(): string[] {
+  if (process.env.CRONLATCH_CF) return process.env.CRONLATCH_CF.split(" ");
+  for (const from of [join(process.cwd(), "noop.js"), fileURLToPath(import.meta.url)]) {
+    try {
+      const pkgPath = createRequire(from).resolve("cf/package.json");
+      const pkg = JSON.parse(readFileSync(pkgPath, "utf8")) as { bin?: string | Record<string, string> };
+      const bin = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.cf;
+      if (bin) return [process.execPath, join(dirname(pkgPath), bin)];
+    } catch { /* not installed here */ }
+  }
+  return [process.platform === "win32" ? "npx.cmd" : "npx", "--yes", CF_PACKAGE];
+}
 
-export function buildWranglerConfig(manifest: Manifest, o: Pick<DeployOptions, "name" | "publicUrl" | "vars" | "emailBinding">): Record<string, unknown> {
+/** What `npm run build -w @cronlatch/selfhost` writes to dist/manifest.json: the Build Output worker description `cf build` produced from cloudflare.config.ts. */
+export interface Manifest { version: string; worker: WorkerDescription }
+interface WorkerDescription {
+  name: string;
+  compatibilityDate: string;
+  assets?: Record<string, unknown>;
+  observability?: Record<string, unknown>;
+  env: Record<string, { type: string; [k: string]: unknown }>;
+  exports?: Record<string, unknown>;
+}
+
+/** Build Output worker description (`workers/default/worker.config.json`) for this deployment. */
+export function buildWorkerConfig(manifest: Manifest, o: Pick<DeployOptions, "name" | "publicUrl" | "vars" | "emailBinding"> & { secretNames?: string[] }): Record<string, unknown> {
   const vars: Record<string, string> = { ...o.vars };
   if (o.publicUrl) vars.PUBLIC_URL = o.publicUrl.replace(/\/+$/, "");
+  const env: WorkerDescription["env"] = {};
+  for (const [k, b] of Object.entries(manifest.worker.env)) {
+    // Bindings that point at the shipped Worker's own exports follow the name chosen with --name.
+    env[k] = b.type === "durable-object" && b.worker === manifest.worker.name ? { ...b, worker: o.name } : b;
+  }
+  for (const [k, v] of Object.entries(vars)) env[k] = { type: "text", value: v };
+  // `cf deploy` uploads only the secrets that are declared as bindings.
+  for (const k of o.secretNames ?? []) env[k] = { type: "secret" };
+  if (o.emailBinding) env.EMAIL = { type: "send-email" };
   const cfg: Record<string, unknown> = {
+    ...manifest.worker,
     name: o.name,
-    main: "worker.js",
-    compatibility_date: manifest.compatibility_date,
-    no_bundle: true,
-    find_additional_modules: false,
-    workers_dev: true,
-    observability: { enabled: true },
-    assets: { directory: "ui", binding: "ASSETS", ...manifest.assets },
-    durable_objects: manifest.durable_objects,
-    migrations: manifest.migrations,
-    // Keep variables set in the dashboard unless we set them here.
-    keep_vars: true,
+    workersDev: true,
+    env,
+    manifest: { type: "complete", mainModule: "worker.js", modules: { "worker.js": { type: "esm" } } },
   };
-  if (Object.keys(vars).length) cfg.vars = vars;
-  if (o.emailBinding) cfg.send_email = [{ name: "EMAIL" }];
   if (o.publicUrl) {
     const host = new URL(o.publicUrl).hostname;
-    if (!host.endsWith(".workers.dev")) cfg.routes = [{ pattern: host, custom_domain: true }];
+    if (!host.endsWith(".workers.dev")) cfg.domains = [host];
   }
   return cfg;
+}
+
+/** Lay the shipped bundle out as `cf` Build Output, so `cf deploy --prebuilt` needs no build tools. */
+export function writeBuildOutput(dir: string, bundle: string, manifest: Manifest, o: Parameters<typeof buildWorkerConfig>[1]) {
+  const root = join(dir, ".cloudflare", "output", "v1");
+  const worker = join(root, "workers", "default");
+  mkdirSync(join(worker, "bundle"), { recursive: true });
+  writeFileSync(join(root, "config.json"), JSON.stringify({ producer: { name: "cronlatch", version: manifest.version }, buildContext: { isPreview: false } }));
+  cpSync(join(bundle, "worker.js"), join(worker, "bundle", "worker.js"));
+  cpSync(join(bundle, "ui"), join(worker, "assets"), { recursive: true });
+  writeFileSync(join(worker, "worker.config.json"), JSON.stringify(buildWorkerConfig(manifest, o)));
 }
 
 function run(cmd: string[], cwd: string, env: NodeJS.ProcessEnv, log: (s: string) => void): Promise<{ code: number; output: string }> {
@@ -102,9 +134,8 @@ function run(cmd: string[], cwd: string, env: NodeJS.ProcessEnv, log: (s: string
 
 export async function deploy(o: DeployOptions): Promise<{ state: InstanceState; url: string | null; generated: boolean }> {
   if (!NAME_RE.test(o.name)) throw new Error(`invalid worker name "${o.name}": use lowercase letters, digits and dashes`);
-  if (!process.env.CRONLATCH_WRANGLER) {
-    const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
-    if (major < 22 || (major === 22 && minor < 12)) throw new Error(`deploying needs Node.js 22.12 or newer (wrangler 4 requires it); this is ${process.versions.node}. The rest of the CLI works on Node.js 18.18+.`);
+  if (!process.env.CRONLATCH_CF && !nodeSupportsCf(process.versions.node)) {
+    throw new Error(`deploying needs Node.js 22.23, 24.22 or 26.12 or newer (the cf CLI requires it); this is ${process.versions.node}. The rest of the CLI works on Node.js 18.18+.`);
   }
   const bundle = locateBundle();
   const manifest = JSON.parse(readFileSync(join(bundle, "manifest.json"), "utf8")) as Manifest;
@@ -117,33 +148,37 @@ export async function deploy(o: DeployOptions): Promise<{ state: InstanceState; 
     generated = true;
   }
   const publicUrl = o.publicUrl ?? state.url ?? undefined;
+  // `cf` replaces a Worker's bindings with the declared set, so extra variables and secret names given on an
+  // earlier deploy are remembered (names only for secrets) and declared again; values stay on the Worker.
+  const vars = { ...state.vars, ...o.vars };
+  const secretNames = [...new Set([...(state.secretNames ?? []), ...Object.keys(o.secrets)])];
 
   const dir = mkdtempSync(join(tmpdir(), "cronlatch-deploy-"));
-  const env = { ...process.env, ...(o.accountId ? { CLOUDFLARE_ACCOUNT_ID: o.accountId } : {}) };
+  const env = { CF_SEND_TELEMETRY: "false", ...process.env, ...(o.accountId ? { CLOUDFLARE_ACCOUNT_ID: o.accountId } : {}) };
   const once = async (url: string | undefined, secrets: Record<string, string>) => {
-    writeFileSync(join(dir, "wrangler.json"), JSON.stringify(buildWranglerConfig(manifest, { ...o, publicUrl: url }), null, 2));
-    const args = ["deploy", "--config", join(dir, "wrangler.json")];
+    rmSync(join(dir, ".cloudflare"), { recursive: true, force: true });
+    writeBuildOutput(dir, bundle, manifest, { ...o, vars, publicUrl: url, secretNames: [...new Set([...secretNames, ...Object.keys(secrets)])] });
+    const args = ["deploy", "--prebuilt"];
     if (Object.keys(secrets).length) {
       writeFileSync(join(dir, "secrets.json"), JSON.stringify(secrets), { mode: 0o600 });
       args.push("--secrets-file", join(dir, "secrets.json"));
     }
-    if (o.dryRun) args.push("--dry-run", "--outdir", join(dir, "out"));
-    try { return await run([...wranglerCommand(), ...args], dir, env, o.log); }
+    if (o.dryRun) args.push("--dry-run");
+    if (o.force) args.push("--force");
+    try { return await run([...cfCommand(), ...args], dir, env, o.log); }
     finally { rmSync(join(dir, "secrets.json"), { force: true }); }
   };
   try {
-    cpSync(join(bundle, "worker.js"), join(dir, "worker.js"));
-    cpSync(join(bundle, "ui"), join(dir, "ui"), { recursive: true });
     // Credentials go up only when new (first install) or when extra secrets are given;
     // otherwise existing secrets on the Worker are left untouched.
     const secrets: Record<string, string> = { ...o.secrets };
     if (generated) Object.assign(secrets, { ADMIN_TOKEN: state.adminToken, ENCRYPTION_KEY: state.encryptionKey });
     o.log(`${o.dryRun ? "Checking" : "Deploying"} cronlatch ${manifest.version} as Worker "${o.name}"…`);
     const r = await once(publicUrl, secrets);
-    if (r.code !== 0) throw new Error(`wrangler exited with code ${r.code}. Nothing was saved${generated ? "; the generated credentials were discarded" : ""}.`);
+    if (r.code !== 0) throw new Error(`cf exited with code ${r.code}. Nothing was saved${generated ? "; the generated credentials were discarded" : ""}. If cf asked you to sign in, run \`npx cf auth login\` (or set CLOUDFLARE_API_TOKEN) and try again.`);
     const url = publicUrl ?? r.output.match(/https:\/\/[a-z0-9.-]+\.workers\.dev/i)?.[0] ?? null;
     if (!o.dryRun) {
-      state = { ...state, url, lastDeployAt: new Date().toISOString(), version: manifest.version };
+      state = { ...state, url, lastDeployAt: new Date().toISOString(), version: manifest.version, vars, secretNames };
       saveInstance(state);
       if (url) saveConfig({ url, token: state.adminToken });
       // First install on workers.dev: the URL is only known now. Set PUBLIC_URL so alerts link

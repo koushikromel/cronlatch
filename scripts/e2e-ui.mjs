@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Browser end-to-end test of the dashboard against a real local instance (wrangler dev).
+// Browser end-to-end test of the dashboard against a real local instance (cf dev).
 // Needs Chrome/Chromium: set CHROME_PATH or have /usr/bin/google-chrome. Build the UI first.
 // Usage: node scripts/e2e-ui.mjs [--shots <dir>]
 import { createServer } from "node:http";

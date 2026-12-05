@@ -27,17 +27,17 @@ cronlatch does two jobs with one monitor model, one alerting engine and one dash
 
 ## Quick start
 
-You need Node.js 22.12+ (a wrangler 4 requirement; the rest of the CLI runs on Node.js 18.18+) and a Cloudflare account (the Free plan works).
+You need Node.js 22.23+, 24.22+ or 26.12+ (a requirement of Cloudflare's `cf` CLI; the rest of the CLI runs on Node.js 18.18+) and a Cloudflare account (the Free plan works). `cf` signs in with `npx cf auth login` (a browser opens once), or set `CLOUDFLARE_API_TOKEN` for non-interactive use.
 
 ```sh
 npx cronlatch deploy
 ```
 
-This uses [wrangler](https://developers.cloudflare.com/workers/wrangler/) to deploy one Worker and one Durable Object to **your** account. It:
+This uses Cloudflare's [cf CLI](https://developers.cloudflare.com/cf/) (`cf deploy --prebuilt`) to deploy one Worker and one Durable Object to **your** account. It:
 
 1. generates an admin token and an encryption key on your machine,
 2. deploys the prebuilt Worker and dashboard (nothing to clone or build),
-3. sends the two secrets with the deploy (`wrangler deploy --secrets-file`),
+3. sends the two secrets with the deploy (`cf deploy --secrets-file`),
 4. prints your dashboard URL and admin token, and saves both in `~/.config/cronlatch/instances/cronlatch.json` (readable only by you).
 
 Open the URL, sign in with the admin token, and create a monitor. Upgrading later keeps your data and secrets:
@@ -46,7 +46,7 @@ Open the URL, sign in with the admin token, and create a monitor. Upgrading late
 npx cronlatch@latest upgrade
 ```
 
-Options: `--name` (Worker name), `--url https://cron.example.com` (custom domain), `--var KEY=value`, `--secret KEY=value`, `--email-binding`, `--dry-run`. See [docs/self-hosting.md](docs/self-hosting.md).
+Options: `--name` (Worker name), `--url https://cron.example.com` (custom domain), `--var KEY=value`, `--secret KEY=value`, `--email-binding`, `--force` (pass to `cf deploy`: upload even if the Worker was changed outside cronlatch), `--dry-run`. See [docs/self-hosting.md](docs/self-hosting.md).
 
 ## Heartbeats
 
@@ -169,9 +169,9 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 |---|---|
 | Engine, storage costs, alarms, retries, alerts | 119 unit and integration tests (including the host conformance kit) in workerd (`@cloudflare/vitest-plugin`) |
 | HTTP API, auth, CSRF, limits | 22 tests against the real Worker |
-| Dashboard | 16 unit and component tests, and a 16-step browser test in Chrome against `wrangler dev` |
-| End to end | an 18-check smoke test against `wrangler dev`: real alarms fire jobs and alerts, signed webhooks verify, and the CLI and Python client report runs |
-| Deploy | `cronlatch deploy --dry-run` validated by the real wrangler |
+| Dashboard | 16 unit and component tests, and a 16-step browser test in Chrome against `cf dev` |
+| End to end | an 18-check smoke test against `cf dev`: real alarms fire jobs and alerts, signed webhooks verify, and the CLI and Python client report runs |
+| Deploy | `cronlatch deploy --dry-run` validated by the real cf |
 | **Not yet verified** | a deploy to a real account; Free-plan CPU limits for Durable Objects; alarm timing in production; email delivery; the "Deploy to Cloudflare" button (not built yet) |
 
 ## Development
@@ -180,12 +180,12 @@ Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
 npm install
 npm run build      # dashboard, self-host bundle, CLI
 npm test           # all packages + Python
-npm run smoke      # wrangler dev end-to-end
+npm run smoke      # cf dev end-to-end
 node scripts/e2e-ui.mjs   # browser test (needs Chrome)
 npm run check      # everything above + typecheck + purity scan
 ```
 
-The dashboard dev server proxies to `wrangler dev`: run `npx wrangler dev` in `packages/selfhost` (with a `.dev.vars` holding `ADMIN_TOKEN` and `ENCRYPTION_KEY`) and `npm run dev -w @cronlatch/ui`.
+The dashboard dev server proxies to `cf dev`: run `npm run dev` in `packages/selfhost` (with a `.dev.vars` holding `ADMIN_TOKEN` and `ENCRYPTION_KEY`) and `npm run dev -w @cronlatch/ui`.
 
 | Package | What | License |
 |---|---|---|

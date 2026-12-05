@@ -4,9 +4,9 @@ cronlatch runs as **one Worker and one SQLite-backed Durable Object** on your Cl
 
 ## Requirements
 
-- Node.js 22.12 or newer on the machine you deploy from (wrangler 4 requires it). The rest of the CLI runs on Node.js 18.18+.
+- Node.js 22.23+, 24.22+ or 26.12+ on the machine you deploy from (Cloudflare's `cf` CLI requires it). The rest of the CLI runs on Node.js 18.18+.
 - A Cloudflare account. The Free plan works (see [sizing](../README.md#sizing-on-the-workers-free-plan)); the Workers Paid plan raises every limit.
-- wrangler 4. `cronlatch deploy` uses a locally installed wrangler if there is one, otherwise `npx wrangler@4`. The first run opens a browser for `wrangler login`; in CI, set `CLOUDFLARE_API_TOKEN` (and `CLOUDFLARE_ACCOUNT_ID` or `--account-id`).
+- Cloudflare's [`cf` CLI](https://developers.cloudflare.com/cf/) (release candidate). `cronlatch deploy` uses a locally installed `cf` if there is one, otherwise `npx cf@latest`. Sign in once with `npx cf auth login` (a browser opens; `cf` keeps its own login, separate from `wrangler login`). In CI, set `CLOUDFLARE_API_TOKEN` (and `CLOUDFLARE_ACCOUNT_ID` or `--account-id`).
 
 ## Deploy
 
@@ -19,8 +19,8 @@ npx cronlatch deploy --dry-run       # validate the bundle and config; deploys n
 What happens:
 
 1. Two secrets are generated locally: `ADMIN_TOKEN` (dashboard sign-in, full API access) and `ENCRYPTION_KEY` (encrypts channel secrets and secret headers).
-2. A wrangler config is generated for the prebuilt bundle that ships inside the npm package: `worker.js`, the dashboard, the Durable Object binding and its migration.
-3. `wrangler deploy --secrets-file` uploads the Worker and both secrets in one step.
+2. The prebuilt bundle that ships inside the npm package (`worker.js`, the dashboard, the Durable Object binding and its SQLite storage declaration) is laid out as `cf` Build Output in a temporary directory, so nothing is built on your machine.
+3. `cf deploy --prebuilt --secrets-file` uploads the Worker and both secrets in one step.
 4. The URL and secrets are saved to `~/.config/cronlatch/instances/<name>.json` (mode 0600), and the CLI is pointed at the new instance (`~/.config/cronlatch/config.json`).
 5. On a first install to `workers.dev`, cronlatch deploys once more to set `PUBLIC_URL` to the URL it just learned (so alerts link to the dashboard and jobs can't call the instance itself).
 
@@ -32,7 +32,7 @@ What happens:
 npx cronlatch@latest upgrade [--name cronlatch]
 ```
 
-Redeploys the newer bundle with the same Worker name. Secrets aren't touched, and Durable Object storage and its migrations carry over (migrations are append-only).
+Redeploys the newer bundle with the same Worker name. Secrets aren't touched, and Durable Object storage carries over. Variables and secret names you set with `--var` and `--secret` are remembered (secret values stay on the Worker) and declared again, because `cf` deploys exactly the bindings it is given. If `cf` refuses because the Worker was changed outside cronlatch (for example in the dashboard), review the change, then pass `--force`.
 
 ## Custom domain
 
@@ -40,7 +40,7 @@ Redeploys the newer bundle with the same Worker name. Secrets aren't touched, an
 npx cronlatch deploy --url https://cron.example.com
 ```
 
-This adds a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) route (the zone must be on your Cloudflare account) and sets `PUBLIC_URL`. `upgrade` keeps using the saved URL.
+This adds a [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) (the zone must be on your Cloudflare account) and sets `PUBLIC_URL`. `upgrade` keeps using the saved URL.
 
 ## Configuration
 
@@ -87,25 +87,26 @@ Settings in the dashboard shows whether email is configured.
 
 ## Without the CLI
 
-`packages/selfhost/wrangler.jsonc` is a complete config for deploying from a clone:
+`packages/selfhost/cloudflare.config.ts` is a complete [cf](https://developers.cloudflare.com/cf/) config for deploying from a clone. It declares the two secrets, the Durable Object and the dashboard assets:
 
 ```sh
 git clone https://github.com/koushikromel/cronlatch && cd cronlatch
 npm install && npm run build
+npx cf auth login                        # or set CLOUDFLARE_API_TOKEN (and CLOUDFLARE_ACCOUNT_ID)
 cd packages/selfhost
-npx wrangler secret put ADMIN_TOKEN      # 24+ random characters
-npx wrangler secret put ENCRYPTION_KEY   # 16+ random characters
-npx wrangler deploy
+printf 'ADMIN_TOKEN=%s\nENCRYPTION_KEY=%s\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .secrets.env
+npm run deploy -- --secrets-file .secrets.env
+rm .secrets.env                          # keep a copy somewhere safe: ENCRYPTION_KEY can't be recovered
 ```
 
-(`wrangler secret put` before the first deploy creates the Worker. Alternatively deploy first: until both secrets exist, the Worker answers every request with a short "not configured" message.)
+`npm run deploy` is `cf deploy` run through a small wrapper that makes `wrangler` (which `cf` uses to bundle the Worker) visible in the workspace. `cf deploy` only uploads secrets that the config declares. Until both secrets exist, the Worker answers every request with a short "not configured" message. To change one later: `npx cf workers secrets update ADMIN_TOKEN --worker cronlatch`.
 
 ## Local development
 
 ```sh
 cd packages/selfhost
 printf 'ADMIN_TOKEN=%s\nENCRYPTION_KEY=%s\nALLOW_PRIVATE_TARGETS=true\n' "$(openssl rand -hex 16)" "$(openssl rand -hex 16)" > .dev.vars
-npx wrangler dev
+npm run dev    # cf dev; http://localhost:8787
 ```
 
 ## Troubleshooting

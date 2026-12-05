@@ -16,6 +16,10 @@ export interface InstanceState {
   createdAt: string;
   lastDeployAt: string | null;
   version: string | null;
+  /** Extra plain-text variables from `deploy --var`, declared again on every deploy. */
+  vars?: Record<string, string>;
+  /** Names (never values) of extra secrets from `deploy --secret`. */
+  secretNames?: string[];
 }
 
 export function readJson<T>(path: string): T | null {

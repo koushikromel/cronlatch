@@ -27,7 +27,7 @@ export function LoginPage({ onLogin }: { onLogin(): Promise<void> }) {
           {error ? <div class="field-error" role="alert">{error}</div> : null}
         </div>
         <Button type="submit" variant="primary" busy={busy} class="wide">Sign in</Button>
-        <p class="hint">Lost it? Run <code>npx cronlatch doctor</code> or set a new one with <code>wrangler secret put ADMIN_TOKEN</code>.</p>
+        <p class="hint">Lost it? Run <code>npx cronlatch doctor</code> or set a new one with <code>cf workers secrets update ADMIN_TOKEN --worker cronlatch</code>.</p>
       </form>
     </main>
   );

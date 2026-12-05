@@ -32,7 +32,7 @@ cronlatch import <file.json> [--keep-slugs]
 - **Credentials:** `cronlatch login`, or `CRONLATCH_URL` and `CRONLATCH_TOKEN`, or `--url` and `--token`. `login` saves to `~/.config/cronlatch/config.json` (mode 0600; `CRONLATCH_CONFIG_DIR` or `XDG_CONFIG_HOME` change the location). `deploy` logs you in to the instance it creates.
 - **Exit codes:** 0 success, 1 failure, 64 usage error. `run` exits with the wrapped command's code.
 - **`doctor`** checks Node.js, that the instance is reachable, its version, that your token works, and lists monitors that are down or late.
-- **Environment for `deploy`:** `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for non-interactive use; `CRONLATCH_WRANGLER` to point at a specific wrangler executable.
+- **Environment for `deploy`:** `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` for non-interactive use; `CRONLATCH_CF` to point at a specific `cf` executable (otherwise the project's `cf` is used, or `npx cf@latest`). Without an API token, `cf` uses the login from `npx cf auth login`.
 
 ## TypeScript SDK
 

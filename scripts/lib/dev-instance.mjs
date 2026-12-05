@@ -1,32 +1,57 @@
-// Start a throwaway local cronlatch with `wrangler dev` (real workerd, Durable Object, alarms).
+// Start a throwaway local cronlatch with `cf dev` (real workerd, Durable Object, alarms).
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { cfBin, linkTools } from "./cf.mjs";
 
 export const root = resolve(import.meta.dirname, "../..");
 export const ADMIN_TOKEN = "smoke-admin-token-0123456789abcdef";
 
-export async function startInstance({ withUi = false, port = 8790 + Math.floor(Math.random() * 100), vars = {} } = {}) {
+/** A port nothing is listening on right now (other processes on the machine may hold nearby ports). */
+export function freePort() {
+  return new Promise((res, rej) => {
+    const srv = createServer();
+    srv.once("error", rej);
+    srv.listen(0, "127.0.0.1", () => { const { port } = srv.address(); srv.close(() => res(port)); });
+  });
+}
+
+export async function startInstance({ withUi = false, port, vars = {} } = {}) {
+  port ??= await freePort();
   const dir = mkdtempSync(join(tmpdir(), "cronlatch-dev-"));
-  const config = {
+  // PUBLIC_URL uses "localhost" so that 127.0.0.1 targets are not treated as the instance itself.
+  const text = { ALLOW_PRIVATE_TARGETS: "true", PUBLIC_URL: `http://localhost:${port}`, ...vars };
+  const ui = join(root, "packages/ui/dist");
+  if (withUi && !existsSync(join(ui, "index.html"))) throw new Error("build the UI first: npm run build -w @cronlatch/ui");
+  const config = `import { bindings, defineConfig, exports } from "cf/config";
+export default defineConfig({
+  worker: {
     name: "cronlatch-local",
-    main: join(root, "packages/selfhost/src/index.ts"),
-    compatibility_date: "2026-11-01",
-    durable_objects: { bindings: [{ name: "CRONLATCH", class_name: "CronlatchDO" }] },
-    migrations: [{ tag: "v1", new_sqlite_classes: ["CronlatchDO"] }],
-    // PUBLIC_URL uses "localhost" so that 127.0.0.1 targets are not treated as the instance itself.
-    vars: { ALLOW_PRIVATE_TARGETS: "true", PUBLIC_URL: `http://localhost:${port}`, ...vars },
-  };
-  if (withUi) {
-    const ui = join(root, "packages/ui/dist");
-    if (!existsSync(join(ui, "index.html"))) throw new Error("build the UI first: npm run build -w @cronlatch/ui");
-    config.assets = { directory: ui, binding: "ASSETS", not_found_handling: "single-page-application", run_worker_first: ["/api/*", "/ping/*", "/badge/*", "/auth/*", "/healthz"] };
-  }
-  writeFileSync(join(dir, "wrangler.json"), JSON.stringify(config, null, 2));
+    compatibilityDate: "2026-11-01",
+    entrypoint: ${JSON.stringify(join(root, "packages/selfhost/src/index.ts"))},
+    env: {
+      ADMIN_TOKEN: bindings.secret(),
+      ENCRYPTION_KEY: bindings.secret(),
+      CRONLATCH: bindings.durableObject({ worker: "cronlatch-local", exportName: "CronlatchDO" }),
+      ${Object.entries(text).map(([k, v]) => `${k}: bindings.text(${JSON.stringify(v)}),`).join("\n      ")}
+      ${withUi ? "ASSETS: bindings.assets()," : ""}
+    },
+    ${withUi ? `assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/ping/*", "/badge/*", "/auth/*", "/healthz"] },` : ""}
+    exports: { CronlatchDO: exports.durableObject({ storage: "sqlite" }) },
+  },
+});
+`;
+  writeFileSync(join(dir, "cloudflare.config.ts"), config);
+  writeFileSync(join(dir, "wrangler.config.ts"), `import { defineWranglerConfig } from "wrangler/experimental-config";
+export default defineWranglerConfig(${JSON.stringify(withUi ? { assetsDirectory: ui } : {})});
+`);
+  writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "cronlatch-dev", private: true, type: "module", devDependencies: { cf: "*", wrangler: "*" } }));
   writeFileSync(join(dir, ".dev.vars"), `ADMIN_TOKEN=${ADMIN_TOKEN}\nENCRYPTION_KEY=smoke-encryption-key-0123456789\n`);
-  const child = spawn(join(root, "node_modules/.bin/wrangler"), ["dev", "--config", join(dir, "wrangler.json"), "--port", String(port), "--ip", "127.0.0.1", "--persist-to", join(dir, "state")], {
-    cwd: dir, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" },
+  linkTools(dir);
+  const child = spawn(process.execPath, [cfBin(), "dev", "--", "--port", String(port), "--ip", "127.0.0.1"], {
+    cwd: dir, detached: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, CF_SEND_TELEMETRY: "false", WRANGLER_SEND_METRICS: "false", CI: "1" },
   });
   let log = "";
   child.stdout.on("data", (d) => (log += d));
@@ -40,5 +65,5 @@ export async function startInstance({ withUi = false, port = 8790 + Math.floor(M
     await new Promise((r) => setTimeout(r, 300));
   }
   stop();
-  throw new Error(`wrangler dev did not start:\n${log.slice(-3000)}`);
+  throw new Error(`cf dev did not start:\n${log.slice(-3000)}`);
 }

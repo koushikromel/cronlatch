@@ -51,7 +51,7 @@ Every outbound request, including redirect hops and alert webhooks, passes throu
 
 ## Testing approach
 
-- Engine tests run inside workerd with a fake clock and fake fetch, and assert the rows written per operation.
+- Engine tests run inside workerd with a fake clock and fake fetch, and assert the rows written per operation. They use `@cloudflare/vitest-plugin` with a test-only `test/cloudflare.config.ts` in core and selfhost. Dev, build, deploy, smoke and browser tests all go through `cf`; Wrangler is only installed because `cf` hands bundling and the local dev server to it.
 - Server tests run the real app against the real Durable Object.
-- The smoke test (`npm run smoke`) starts `wrangler dev` with the production bundle's entry point and uses real alarms.
-- The browser test (`npm run e2e`) drives the dashboard in Chrome against `wrangler dev`.
+- The smoke test (`npm run smoke`) starts `cf dev` with the production bundle's entry point and uses real alarms.
+- The browser test (`npm run e2e`) drives the dashboard in Chrome against `cf dev`.

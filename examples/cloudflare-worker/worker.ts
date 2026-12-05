@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// npm i cronlatch · wrangler secret put CRONLATCH_SIGNING_SECRET
+// npm i cronlatch · cf workers secrets update CRONLATCH_SIGNING_SECRET --worker <name>
 import { verifyRequest } from "cronlatch";
 
 interface Env { CRONLATCH_SIGNING_SECRET: string }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// End-to-end smoke test against a real `wrangler dev` (workerd + Durable Object + alarms).
+// End-to-end smoke test against a real `cf dev` (workerd + Durable Object + alarms).
 // Starts a local mock target, deploys nothing. Usage: node scripts/smoke-selfhost.mjs [--with-ui]
 import { createServer } from "node:http";
 import { createHmac } from "node:crypto";
@@ -39,7 +39,7 @@ const api = async (path, init = {}) => {
 const waitFor = async (fn, ms, step = 500) => { const end = Date.now() + ms; while (Date.now() < end) { if (await fn()) return true; await sleep(step); } return false; };
 
 try {
-  check("wrangler dev starts and /healthz answers", (await fetch(`${BASE}/healthz`)).ok);
+  check("cf dev starts and /healthz answers", (await fetch(`${BASE}/healthz`)).ok);
 
   const ch = await api("/channels", { method: "POST", json: { kind: "webhook", name: "mock", config: { url: `http://127.0.0.1:${MOCK}/hook`, secret: "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw" } } });
   check("create webhook channel", ch.status === 201, ch.text.slice(0, 200));

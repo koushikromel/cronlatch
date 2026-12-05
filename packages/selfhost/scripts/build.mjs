@@ -47,16 +47,13 @@ const result = await build({
 });
 cpSync(uiDist, join(out, "ui"), { recursive: true });
 
-const wrangler = JSON.parse(readFileSync(join(here, "wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""));
+// `cf build` (run just before this script) turns cloudflare.config.ts into Build Output; its worker
+// description is the single source for what `cronlatch deploy` ships: name, compatibility date, assets
+// settings, bindings and Durable Object exports.
+const described = JSON.parse(readFileSync(join(here, ".cloudflare/output/v1/workers/default/worker.config.json"), "utf8"));
+const { manifest: _bundleFiles, ...worker } = described;
 const pkg = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
-const manifest = {
-  name: "cronlatch",
-  version: pkg.version,
-  compatibility_date: wrangler.compatibility_date,
-  durable_objects: wrangler.durable_objects,
-  migrations: wrangler.migrations,
-  assets: { not_found_handling: wrangler.assets.not_found_handling, run_worker_first: wrangler.assets.run_worker_first },
-};
+const manifest = { version: pkg.version, worker };
 writeFileSync(join(out, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
 
 const size = statSync(join(out, "worker.js")).size;

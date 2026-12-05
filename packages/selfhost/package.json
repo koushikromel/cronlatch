@@ -9,8 +9,10 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json",
-    "dev": "wrangler dev",
-    "build": "node scripts/build.mjs"
+    "dev": "node scripts/cf.mjs dev",
+    "build": "node scripts/cf.mjs build && node scripts/build.mjs",
+    "deploy": "node scripts/cf.mjs deploy"
   },
-  "dependencies": { "@cronlatch/core": "0.1.0-rc4", "@cronlatch/server": "0.1.0-rc4" }
+  "dependencies": { "@cronlatch/core": "0.1.0-rc4", "@cronlatch/server": "0.1.0-rc4" },
+  "devDependencies": { "cf": "^1.0.0-rc.7", "wrangler": "^4.171.0" }
 }

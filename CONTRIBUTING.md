@@ -15,7 +15,7 @@ git clone https://github.com/koushikromel/cronlatch && cd cronlatch
 npm install
 npm run build
 npm test            # unit and integration tests, plus the Python client
-npm run smoke       # end to end against wrangler dev
+npm run smoke       # end to end against cf dev
 npm run e2e         # browser test; needs Google Chrome (CHROME_PATH to override)
 npm run check       # all of the above plus typecheck and the repository scans
 ```
